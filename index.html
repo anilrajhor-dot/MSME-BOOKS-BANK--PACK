@@ -31,6 +31,7 @@ table{border-collapse:collapse;width:100%;font-size:13px}
 th,td{border-bottom:1px solid var(--line);padding:5px 7px;text-align:left;white-space:nowrap}
 th{background:#eef3f7;font-size:12px;position:sticky;top:0}
 td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.stmt td{white-space:normal}.stmt td.n,.stmt th{white-space:nowrap}
 tr.tot td{font-weight:700;background:#f1f7f6}
 td input,td select{padding:4px 6px;min-width:70px}
 .ok{color:var(--grn);font-weight:600}.bad{color:var(--red);font-weight:600}.warn{color:var(--amb);font-weight:600}
@@ -49,7 +50,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:14px}
 <footer><b>Developed by Anil Sharma, Former General Manager, Central Bank of India.</b> · anilrajhor@gmail.com<br>Version <span id="verFoot"></span> · Offline app · data stays in this browser · take regular backups (Setup tab)</footer>
 <script>
 "use strict";
-const APP_VERSION='1.1.0',APP_DATE='2026-12-09';
+const APP_VERSION='1.2.1',APP_DATE='2026-12-09';
 /* ============ DATA MODEL ============ */
 const GROUPS={
  CAP:['Capital & Reserves','L'],USL:['Unsecured Loans (promoters / relatives)','L'],TL:['Term Loans','L'],CC:['Working Capital Loans (CC/OD)','L'],
@@ -60,7 +61,8 @@ const GROUPS={
  IEXP:['Admin, Salary & Selling Expenses','E'],FIN:['Finance Cost (Interest)','E'],DEP:['Depreciation','E'],TAX:['Income Tax','E']};
 const SUBS={W:'Wages',P:'Power & Fuel',O:'Other Mfg'};
 const VT=['Sales','Purchase','Receipt','Payment','Contra','Journal'];
-const CATS={RM:'Raw Material / Packing / Stores',WIP:'Work-in-Progress',FG:'Finished / Traded Goods'};
+const CATS={RM:'Raw Material / Packing',SP:'Stores & Spares',WIP:'Work-in-Progress',FG:'Finished / Traded Goods'};
+const BUCKET=c=>c==='SP'?'RM':c;
 const DEFAULT_COA=[
 ['1001','Capital Account','CAP'],['1002','Reserves & Surplus','CAP'],['1003','Proprietor / Partner Drawings','CAP'],
 ['1101','Unsecured Loans - Promoters / Relatives','USL'],['1201','Term Loan A/c','TL'],['1301','Cash Credit (CC/OD) A/c','CC'],
@@ -74,7 +76,8 @@ const DEFAULT_COA=[
 ['5001','Salaries & Admin Expenses','IEXP'],['5002','Selling & Distribution','IEXP'],['5101','Interest on Term Loan','FIN'],['5102','Interest on CC / OD','FIN'],
 ['5201','Depreciation','DEP'],['5301','Income Tax','TAX']];
 const today=()=>new Date().toISOString().slice(0,10);
-function blank(){
+function blank(){return migrate(blank0())}
+function blank0(){
  const y=new Date().getFullYear(),m=new Date().getMonth(),fy=m>=3?y:y-1;
  return {v:1,cfg:{name:'',constitution:'Proprietorship',gstin:'',pan:'',address:'',state:'',fyStart:fy+'-04-01',fyEnd:(fy+1)+'-03-31',lockDate:'',gstRate:18,
   next:{Sales:1,Purchase:1,Receipt:1,Payment:1,Contra:1,Journal:1},pre:{Sales:'INV-',Purchase:'PUR-',Receipt:'RCT-',Payment:'PAY-',Contra:'CON-',Journal:'JV-'},negStock:false},
@@ -83,7 +86,7 @@ function blank(){
   bank:{name:'',limit:0,mStock:25,mWip:40,mFG:25,mDebt:40,cover:90,asOf:'',tlCurr:0},audit:[]};
 }
 let S=load();
-function load(){try{const t=localStorage.getItem('msmebooks_v1');if(t){const d=JSON.parse(t);if(d&&d.v===1)return d}}catch(e){}return blank()}
+function load(){try{const t=localStorage.getItem('msmebooks_v1');if(t){const d=JSON.parse(t);if(d&&d.v===1)return migrate(d)}}catch(e){}return blank()}
 function save(){try{localStorage.setItem('msmebooks_v1',JSON.stringify(S))}catch(e){}}
 function audit(m){S.audit.push({t:new Date().toISOString(),m});if(S.audit.length>500)S.audit.shift()}
 /* ============ HELPERS ============ */
@@ -103,19 +106,26 @@ const lname=c=>{const l=S.ledgers.find(x=>x.code===c);return l?l.name:c};
 const opt=(arr,sel)=>arr.map(a=>`<option value="${esc(a[0])}"${a[0]===sel?' selected':''}>${esc(a[1])}</option>`).join('');
 const lopt=(groups,sel)=>opt(S.ledgers.filter(l=>groups.includes(l.group)).map(l=>[l.code,l.code+' - '+l.name]),sel);
 /* ============ STOCK ENGINE (weighted average, chronological) ============ */
-function stockCalc(){
- const st={};S.items.forEach(i=>{st[i.sku]={qty:num(i.qty0),val:num(i.qty0)*num(i.rate0),open:num(i.qty0)*num(i.rate0),cat:i.cat,err:[]}});
- const ev=S.moves.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id-b.id);
- const out=(sku,q,date)=>{const s=st[sku];if(!s)return 0;const avg=s.qty>0?s.val/s.qty:(num(S.items.find(i=>i.sku===sku).rate0));const v=q*avg;
-  if(q>s.qty+1e-9)s.err.push('Negative stock on '+dd(date));s.qty-=q;s.val-=v;return v};
+function stockCalc(traceSku){
+ const st={},pend=new Set(S.vouchers.filter(v=>v.status==='Pending').map(v=>v.no)),trace=[],prod=[];
+ S.items.forEach(i=>{const q=num(i.qty0),r=num(i.rate0);st[i.sku]={qty:q,val:q*r,open:q*r,cat:i.cat,fifo:i.val==='FIFO',lay:q>0?[{q,r}]:[],err:[]}});
+ const ev=S.moves.filter(m=>!pend.has(m.ref)).sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:a.id-b.id);
+ const tr=(sku,m,inq,outq)=>{if(traceSku&&sku===traceSku){const s=st[sku];trace.push({date:m.date,ref:m.ref,batch:m.batch,expiry:m.expiry,inq,outq,bq:s.qty,bv:r2(s.val)})}};
+ const addIn=(sku,q,rate)=>{const s=st[sku];if(!s)return;s.qty+=q;s.val+=q*rate;if(s.fifo)s.lay.push({q,r:rate})};
+ const out=(sku,q,date)=>{const s=st[sku];if(!s)return 0;let v=0;
+  if(q>s.qty+1e-9)s.err.push('Negative stock on '+dd(date));
+  if(s.fifo){let need=q;while(need>1e-12&&s.lay.length){const L=s.lay[0],u=Math.min(L.q,need);v+=u*L.r;L.q-=u;need-=u;if(L.q<=1e-12)s.lay.shift()}
+   if(need>1e-12){const lr=s.qty>0?s.val/s.qty:num(S.items.find(i=>i.sku===sku).rate0);v+=need*lr}}
+  else{const avg=s.qty>0?s.val/s.qty:num(S.items.find(i=>i.sku===sku).rate0);v=q*avg}
+  s.qty-=q;s.val-=v;return v};
  ev.forEach(m=>{
-  if(m.type==='in'){const s=st[m.sku];if(!s)return;s.qty+=m.qty;s.val+=m.qty*m.rate}
-  else if(m.type==='out'){out(m.sku,m.qty,m.date)}
-  else if(m.type==='prod'){let cost=0;m.comps.forEach(c=>{cost+=out(c.sku,c.qty,m.date)});cost+=m.conv*m.qty;const s=st[m.fg];if(s){s.qty+=m.qty;s.val+=cost}}
+  if(m.type==='in'){addIn(m.sku,m.qty,m.rate);tr(m.sku,m,m.qty,0)}
+  else if(m.type==='out'){out(m.sku,m.qty,m.date);tr(m.sku,m,0,m.qty)}
+  else if(m.type==='prod'){let cost=0;m.comps.forEach(c=>{const v=out(c.sku,c.qty,m.date);cost+=v;tr(c.sku,{...m,batch:''},0,c.qty)});cost+=m.conv*m.qty;if(st[m.fg]){addIn(m.fg,m.qty,m.qty>0?cost/m.qty:0);tr(m.fg,m,m.qty,0)}prod.push({fg:m.fg,qty:m.qty,cost:cost,date:m.date,ref:m.ref})}
  });
- const tot={RM:0,WIP:0,FG:0},open={RM:0,WIP:0,FG:0};
- for(const k in st){tot[st[k].cat]+=st[k].val;open[st[k].cat]+=st[k].open}
- return {st,tot,open,total:tot.RM+tot.WIP+tot.FG,openTotal:open.RM+open.WIP+open.FG};
+ const tot={RM:0,WIP:0,FG:0},open={RM:0,WIP:0,FG:0},totC={},openC={};
+ for(const k in st){const bk=BUCKET(st[k].cat);tot[bk]+=st[k].val;open[bk]+=st[k].open;totC[st[k].cat]=(totC[st[k].cat]||0)+st[k].val;openC[st[k].cat]=(openC[st[k].cat]||0)+st[k].open}
+ return {st,tot,open,totC,openC,prod,trace,total:tot.RM+tot.WIP+tot.FG,openTotal:open.RM+open.WIP+open.FG};
 }
 /* ============ BOOKS ENGINE ============ */
 function books(){
@@ -123,7 +133,7 @@ function books(){
  S.ledgers.forEach(l=>L[l.code]={...l,dr:0,cr:0});
  [['STK-RM','Stock - Raw Material, Packing & Stores','RM'],['STK-WIP','Stock - Work in Progress','WIP'],['STK-FG','Stock - Finished / Traded Goods','FG']].forEach(a=>{
   L[a[0]]={code:a[0],name:a[1],group:'STK',sub:'',od:sk.open[a[2]],oc:0,dr:0,cr:0,sys:true}});
- S.vouchers.forEach(v=>v.lines.forEach(ln=>{const m=L[ln.code];if(m){m.dr+=ln.dr||0;m.cr+=ln.cr||0}}));
+ AV().forEach(v=>v.lines.forEach(ln=>{const m=L[ln.code];if(m){m.dr+=ln.dr||0;m.cr+=ln.cr||0}}));
  const list=Object.values(L);list.forEach(l=>{l.net=l.od-l.oc+l.dr-l.cr});
  const gs=(g,f)=>list.filter(l=>l.group===g&&(!f||f(l))).reduce((a,l)=>a+l.net,0);
  const b={L,list,sk,gs};
@@ -150,7 +160,7 @@ function ageing(b,asOf){
  S.ledgers.filter(l=>l.group==='DEBT').forEach(l=>{
   let out=b.L[l.code].net;if(out<=0.005)return;
   const inv=[];const op=l.od-l.oc;if(op>0)inv.push({no:'Opening balance',date:(function(){const d=new Date(S.cfg.fyStart+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)})(),amt:op});
-  S.vouchers.filter(v=>v.type==='Sales'&&v.meta&&v.meta.party===l.code).forEach(v=>inv.push({no:v.no,date:v.date,amt:v.meta.total}));
+  AV().filter(v=>v.type==='Sales'&&v.meta&&v.meta.party===l.code).forEach(v=>inv.push({no:v.no,date:v.date,amt:v.meta.total}));
   inv.sort((a,c)=>a.date<c.date?-1:1);
   let rem=out;const alloc=[];
   for(let i=inv.length-1;i>=0&&rem>0.005;i--){const a=Math.min(rem,inv[i].amt);alloc.push({no:inv[i].no,date:inv[i].date,amt:a});rem-=a}
@@ -199,8 +209,10 @@ function annex(b){
   debtors:d.ag.rows.map(r=>({party:r.party,invoice:r.no,date:r.date,ageDays:r.age,amount:r2(r.amt)})),
   creditors:led('CRED').map(l=>({name:l.name,amount:r2(-l.net)})),
   stock:S.items.map(i=>{const s=b.sk.st[i.sku]||{qty:0,val:0};return {sku:i.sku,name:i.desc,category:i.cat,unit:i.uom,qty:r2(s.qty),value:r2(s.val)}}),
-  fixedAssets:S.assets.map(a=>{const dep=depCalc(a);return {desc:a.desc,ratePct:num(a.rate),opening:r2(num(a.open)),additions:r2(num(a.add)),depreciation:dep,closing:r2(num(a.open)+num(a.add)-dep)}}),
+  fixedAssets:S.assets.map(a=>{const dep=depCalc(a);return {desc:a.desc,ratePct:num(a.rate),opening:r2(num(a.open)),additions:r2(num(a.add)),depreciation:dep,bookDep:depBook(a),itDep:depIT(a),category:a.cat||'',closing:r2(num(a.open)+num(a.add)-dep)}}),
   loans:['TL','CC','USL'].flatMap(g=>led(g).map(l=>({type:GROUPS[g][0],name:l.name,amount:r2(-l.net)}))),
+  cashFlow:cashFlow(b),fundsFlow:fundsFlow(b),gstSummary:(g=>({output:g.o,inputCredit:g.i,net:g.net,split:g.out,months:g.ms.map(m=>({month:m,...g.mon[m]}))}))(gstHub()),tds:gstHub().tds.map(x=>({section:x.sec,rate:x.rate,base:x.base,shouldDeduct:x.should,deducted:x.ded,deposited:x.dep,payable:x.payable})),
+  brs:(x=>({ledger:S.brs.ledger,...x}))(brsCalc(b)),depSchedule:depSchedule(),mis:misCalc(b,ratios(b)).rows.map(r=>({indicator:r.n,value:isFinite(r.v)?r2(r.v):null,benchmark:r.bm,status:r.st,remark:r.rem})),mfgInventory:mfgReport(b),schedules:schedules(b),
   otherCurrent:['ADV','CASH','OCL','DUTY'].flatMap(g=>led(g).map(l=>({group:GROUPS[g][0],name:l.name,balance:r2(l.net)})))
  }
 }
@@ -208,7 +220,7 @@ function bankPack(){
  const b=books(),d=bankDP(b),R=ratios(b),c=S.cfg;
  const rmCons=b.sk.open.RM+b.purch-b.sk.tot.RM;
  const stockAdj=(b.sk.open.WIP+b.sk.open.FG)-(b.sk.tot.WIP+b.sk.tot.FG);
- return {schema:'MSMEPACK-2',app:{name:'MSME Books & Bank Pack',version:APP_VERSION},generatedOn:new Date().toISOString(),unit:'INR',annexures:annex(b),
+ return {schema:'MSMEPACK-2',appVersion:APP_VERSION,app:{name:'MSME Books & Bank Pack',version:APP_VERSION},generatedOn:new Date().toISOString(),unit:'INR',annexures:annex(b),
   entity:{name:c.name,constitution:c.constitution,gstin:c.gstin,pan:c.pan,address:c.address,state:c.state,fyStart:c.fyStart,fyEnd:c.fyEnd},
   period:{from:c.fyStart,to:c.fyEnd,asOf:d.asOf},
   opStmt:{sales:r2(b.sales),otherIncome:r2(b.oinc),rmConsumed:r2(rmCons),wages:r2(b.wages),power:r2(b.power),otherMfg:r2(b.omf),depreciation:r2(b.dep),
@@ -222,10 +234,10 @@ function bankPack(){
   ratios:{currentRatio:R.cr,tolTnw:R.tolTnw,tolAtnw:R.tolAtnw,gpMargin:R.gpm,npMargin:R.npm,interestCover:R.icr}};
 }
 /* ============ UI ============ */
-const TABS=[['dash','Dashboard'],['setup','Setup'],['ledgers','Ledgers'],['vouch','Vouchers'],['stock','Stock'],['assets','Assets'],['reports','Reports'],['dp','Bank DP'],['pack','Bank Pack']];
+const TABS=[['dash','Dashboard'],['setup','Setup'],['ledgers','Ledgers'],['vouch','Vouchers'],['stock','Stock'],['assets','Assets'],['reports','Reports'],['comp','GST / TDS / BRS'],['dp','Bank DP'],['pack','Bank Pack']];
 let tab='dash',UI={vtype:'Sales',jrows:4,rep:'tb',vq:'',vf:'',ledStmt:''};
 function renderNav(){$('nav').innerHTML=TABS.map(t=>`<button class="${t[0]===tab?'on':''}" data-tab="${t[0]}">${t[1]}</button>`).join('');$('hdrEntity').textContent=S.cfg.name?'· '+S.cfg.name:'';$('verTag').textContent='v'+APP_VERSION;if($('langBox')&&window.I18N)$('langBox').innerHTML=I18N.switcher()}
-const VIEWS={dash:()=>vDash(),setup:()=>vSetup(),ledgers:()=>vLedgers(),vouch:()=>vVouch(),stock:()=>vStock(),assets:()=>vAssets(),reports:()=>vReports(),dp:()=>vDP(),pack:()=>vPack()};
+const VIEWS={dash:()=>vDash(),setup:()=>vSetup(),ledgers:()=>vLedgers(),vouch:()=>vVouch(),stock:()=>vStock(),assets:()=>vAssets(),reports:()=>vReports(),comp:()=>vComp(),dp:()=>vDP(),pack:()=>vPack()};
 function demoBar(){return S.demo?`<div class="note noprint" style="background:#fff3cd;border-color:#f0d27a">🧪 <b>You are looking at DEMO data.</b> Practise freely — nothing here is real. <button class="btn sm" data-act="tour">▶ Learn step-by-step</button> <button class="btn sm red" data-act="eraseDemo">Erase demo data &amp; start my business</button></div>`:''}
 function render(){renderNav();$('main').innerHTML=demoBar()+VIEWS[tab]();window.scrollTo(0,0);if(window.HELP)HELP.refresh();if(window.I18N)I18N.applyAll()}
 function rerender(){const y=window.scrollY;$('main').innerHTML=demoBar()+VIEWS[tab]();window.scrollTo(0,y);renderNav();if(window.HELP)HELP.refresh();if(window.I18N)I18N.applyAll()}
@@ -245,9 +257,10 @@ function vDash(){
  const b=books(),R=ratios(b),d=bankDP(b);
  const warn=[];
  if(!S.cfg.name)warn.push('Enter your business details in <b>Setup</b>.');
+ const pn=S.vouchers.filter(v=>v.status==='Pending').length;if(pn)warn.push(pn+' voucher(s) are <b>Pending approval</b> — open Vouchers to approve.');
  if(Math.abs(b.openDiff)>0.5)warn.push(`Opening balances do not match by ₹ ${fmt(b.openDiff)} — fix in Ledgers.`);
  if(Math.abs(b.bsDiff)>0.5&&Math.abs(b.openDiff)<=0.5)warn.push(`Balance sheet difference ₹ ${fmt(b.bsDiff)} — check vouchers.`);
- const mon={};S.vouchers.forEach(v=>{const m=v.date.slice(0,7);mon[m]=mon[m]||{s:0,p:0};if(v.type==='Sales')mon[m].s+=v.meta.taxable;if(v.type==='Purchase')mon[m].p+=v.meta.taxable});
+ const mon={};AV().forEach(v=>{const m=v.date.slice(0,7);mon[m]=mon[m]||{s:0,p:0};if(v.type==='Sales')mon[m].s+=v.meta.taxable;if(v.type==='Purchase')mon[m].p+=v.meta.taxable});
  const ms=Object.keys(mon).sort(),mx=Math.max(1,...ms.map(m=>Math.max(mon[m].s,mon[m].p)));
  const chart=ms.length?`<svg viewBox="0 0 ${Math.max(300,ms.length*54)} 150" style="width:100%;max-width:700px"><g font-size="10" fill="#5b6b7b">${ms.map((m,i)=>{const x=10+i*54,hs=mon[m].s/mx*100,hp=mon[m].p/mx*100;return `<rect x="${x}" y="${120-hs}" width="20" height="${hs}" fill="#0f766e"/><rect x="${x+22}" y="${120-hp}" width="20" height="${hp}" fill="#f59e0b"/><text x="${x}" y="138">${m.slice(2)}</text>`}).join('')}</g></svg><div style="font-size:12px"><span style="color:#0f766e">■</span> Sales &nbsp;<span style="color:#f59e0b">■</span> Purchases (taxable value, by month)</div>`:'<p class="note">Post Sales / Purchase vouchers to see the monthly chart.</p>';
  return `${warn.map(w=>`<div class="note bad">${w}</div>`).join('')}
@@ -259,6 +272,7 @@ function vDash(){
  <div class="kpi"><span>Drawing power available</span><b class="${d.avail<0?'bad':''}">${S.bank.limit?'₹ '+fmt(d.avail):'Set limit in Bank DP'}</b></div>
  <div class="kpi"><span>Current ratio</span><b>${isFinite(R.cr)?R.cr.toFixed(2):'-'}</b></div></div>
  <div class="card" style="margin-top:12px"><h2>Monthly sales vs purchases</h2>${chart}</div>
+ <div class="card noprint"><h2>Smart Query — ask your books</h2><div class="row2"><input id="sqIn" placeholder="e.g. who owes me most? GST payable? stock value?" value="${esc(UI.sq||'')}" onkeydown="if(event.key==='Enter')ACT.ask()"><button class="btn" data-act="ask">Ask</button></div>${UI.ans?`<div class="note">${esc(UI.ans)}</div>`:''}</div>
  <div class="card"><h2>Quick actions</h2>
  <button class="btn" data-tab="vouch">+ New voucher</button><button class="btn alt" data-tab="reports">Reports</button><button class="btn alt" data-tab="pack">Create Bank Pack</button>
  <button class="btn alt" data-act="sample">Load sample data</button></div>`;
@@ -278,6 +292,7 @@ function vSetup(){
  ${field('Allow negative stock?',`<select data-p="cfg.negStock" data-t="b"><option value="false"${!c.negStock?' selected':''}>No (recommended)</option><option value="true"${c.negStock?' selected':''}>Yes</option></select>`)}</div>
  <div class="note">Set the lock date to the last day of the previous audited year. Voucher numbers use the prefixes below.</div>
  <div class="row3">${VT.map(t=>field(t+' prefix',inp('cfg.pre.'+t,c.pre[t]))).join('')}</div></div>
+ ${setupControls()}
  <div class="card"><h2>3. Backup & restore</h2>
  <button class="btn" data-act="backup">Download full backup</button>
  <label class="btn alt" style="display:inline-block">Restore backup<input type="file" accept=".json" style="display:none" id="restoreFile" onchange="ACT.restore(this)"></label>
@@ -309,12 +324,14 @@ function vVouch(){
  const party=(g)=>`<select id="vParty">${lopt(g)}</select>`;
  const itemSel=`<select id="vItem"><option value="">- no stock item -</option>${S.items.map(i=>`<option value="${esc(i.sku)}">${esc(i.sku)} - ${esc(i.desc)}</option>`).join('')}</select>`;
  let f='';
+ const bn=S.cfg.branches.length?field('Branch',`<select id="vBr"><option value="">-</option>${S.cfg.branches.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`):'',cn=S.cfg.costCenters.length?field('Cost centre',`<select id="vCc"><option value="">-</option>${S.cfg.costCenters.map(x=>`<option>${esc(x)}</option>`).join('')}</select>`):'';
+ const sup=field('Supply type',`<select id="vSup"><option value="Intra">Intra-state (CGST+SGST)</option><option value="Inter">Inter-state (IGST)</option></select>`),bt=field('Batch / lot / serial (optional)','<input id="vBatch">')+field('Expiry (optional)','<input id="vExp" type="date">');
  if(t==='Sales')f=`<div class="row2">${field('Customer (debtor ledger)',party(['DEBT']))}${field('Sales ledger',`<select id="vLed">${lopt(['SALES'])}</select>`)}
   ${field('Taxable value ₹','<input id="vAmt" type="number" step="0.01">')}${field('GST %',`<input id="vGst" type="number" value="${S.cfg.gstRate}">`)}
-  ${field('Stock item dispatched (optional)',itemSel)}${field('Quantity','<input id="vQty" type="number" step="0.001">')}</div>`;
+  ${field('Stock item dispatched (optional)',itemSel)}${field('Quantity','<input id="vQty" type="number" step="0.001">')}${sup}${bt}</div>`;
  else if(t==='Purchase')f=`<div class="row2">${field('Supplier (creditor ledger)',party(['CRED']))}${field('Purchase ledger',`<select id="vLed">${lopt(['PUR'])}</select>`)}
   ${field('Taxable value ₹','<input id="vAmt" type="number" step="0.01">')}${field('GST %',`<input id="vGst" type="number" value="${S.cfg.gstRate}">`)}
-  ${field('Stock item received (optional)',itemSel)}${field('Quantity','<input id="vQty" type="number" step="0.001">')}${field('Supplier bill no.','<input id="vBill">')}</div>`;
+  ${field('Stock item received (optional)',itemSel)}${field('Quantity','<input id="vQty" type="number" step="0.001">')}${field('Supplier bill no.','<input id="vBill">')}${sup}${bt}</div>`;
  else if(t==='Receipt')f=`<div class="row2">${field('Received in (cash / bank)',`<select id="vA">${lopt(['CASH'])}</select>`)}${field('Received from (ledger)',`<select id="vB">${lopt(Object.keys(GROUPS).filter(g=>g!=='CASH'&&g!=='STK'))}</select>`)}${field('Amount ₹','<input id="vAmt" type="number" step="0.01">')}</div>`;
  else if(t==='Payment')f=`<div class="row2">${field('Paid from (cash / bank)',`<select id="vA">${lopt(['CASH'])}</select>`)}${field('Paid to / expense (ledger)',`<select id="vB">${lopt(Object.keys(GROUPS).filter(g=>g!=='CASH'&&g!=='STK'))}</select>`)}${field('Amount ₹','<input id="vAmt" type="number" step="0.01">')}</div>`;
  else if(t==='Contra')f=`<div class="row2">${field('From (cash / bank)',`<select id="vA">${lopt(['CASH'])}</select>`)}${field('To (cash / bank)',`<select id="vB">${lopt(['CASH'])}</select>`)}${field('Amount ₹','<input id="vAmt" type="number" step="0.01">')}</div>`;
@@ -323,25 +340,26 @@ function vVouch(){
  const q=UI.vq.toLowerCase();
  const vs=S.vouchers.slice().sort((a,c)=>a.date<c.date?1:a.date>c.date?-1:c.id-a.id).filter(v=>(!UI.vf||v.type===UI.vf)&&(!q||(v.no+' '+v.narr+' '+v.lines.map(l=>lname(l.code)).join(' ')).toLowerCase().includes(q)));
  return `<div class="card"><h2>New voucher</h2><div class="row3">${field('Voucher type',`<select data-ui="vtype">${VT.map(x=>`<option${x===t?' selected':''}>${x}</option>`).join('')}</select>`)}
- ${field('Date',`<input id="vDate" type="date" value="${dflt}">`)}${field('Narration','<input id="vNarr">')}</div>${f}
+ ${field('Date',`<input id="vDate" type="date" value="${dflt}">`)}${field('Narration','<input id="vNarr">')}${bn}${cn}</div>${f}
  <button class="btn" data-act="postV">Post voucher</button><div class="note">Every voucher must have Debit = Credit. GST on Sales/Purchase posts to GST Output / Input ledgers automatically. To correct an entry, delete it and post again (logged in the audit log).</div></div>
  <div class="card"><h2>Day book (${vs.length})</h2><div class="row2">${field('Filter type',`<select data-ui="vf"><option value="">All</option>${VT.map(x=>`<option${x===UI.vf?' selected':''}>${x}</option>`).join('')}</select>`)}${field('Search',`<input data-ui="vq" value="${esc(UI.vq)}" placeholder="voucher no / ledger / narration">`)}</div>
- <div class="tw"><table><tr><th>Date</th><th>No.</th><th>Type</th><th>Particulars</th><th class="n">Amount ₹</th><th></th></tr>${vs.map(v=>`<tr><td>${dd(v.date)}</td><td>${esc(v.no)}</td><td>${v.type}</td><td>${esc(v.lines.filter(l=>l.dr>0).map(l=>lname(l.code)).join(', '))} ← ${esc(v.lines.filter(l=>l.cr>0).map(l=>lname(l.code)).join(', '))}${v.narr?' · '+esc(v.narr):''}</td><td class="n">${fmt(v.lines.reduce((a,l)=>a+l.dr,0))}</td><td><button class="btn sm red" data-act="delV" data-arg="${v.id}">×</button></td></tr>`).join('')||'<tr><td colspan=6>No vouchers</td></tr>'}</table></div></div>`;
+ <div class="tw"><table><tr><th>Date</th><th>No.</th><th>Type</th><th>Particulars</th><th class="n">Amount ₹</th><th>Status / by</th><th></th></tr>${vs.map(v=>`<tr><td>${dd(v.date)}</td><td>${esc(v.no)}</td><td>${v.type}</td><td>${esc(v.lines.filter(l=>l.dr>0).map(l=>lname(l.code)).join(', '))} ← ${esc(v.lines.filter(l=>l.cr>0).map(l=>lname(l.code)).join(', '))}${v.narr?' · '+esc(v.narr):''}</td><td class="n">${fmt(v.lines.reduce((a,l)=>a+l.dr,0))}</td><td>${v.status==='Pending'?`<span class="warn">Pending</span> <button class="btn sm" data-act="approveV" data-arg="${v.id}">Approve</button>`:'Approved'}<br><small>${esc(v.by||'')}${v.br?' · '+esc(v.br):''}${v.cc?' · '+esc(v.cc):''}</small></td><td><button class="btn sm red" data-act="delV" data-arg="${v.id}">×</button></td></tr>`).join('')||'<tr><td colspan=7>No vouchers</td></tr>'}</table></div></div>`;
 }
 /* ---- Stock ---- */
 function vStock(){
  const sk=stockCalc();
  const cats=Object.keys(CATS);
- const rows=S.items.map((i,k)=>{const s=sk.st[i.sku];return `<tr><td>${esc(i.sku)}</td><td>${inp(`items.${k}.desc`,i.desc)}</td><td>${CATS[i.cat]||i.cat}</td><td>${esc(i.uom)}</td><td class="n">${inp(`items.${k}.qty0`,i.qty0,1,'number')}</td><td class="n">${inp(`items.${k}.rate0`,i.rate0,1,'number')}</td><td class="n">${fmt(s.qty)}</td><td class="n">${fmt(s.val)}</td><td class="${s.err.length?'bad':''}">${s.err.length?'Negative!':''}${num(i.reorder)>0&&s.qty<=num(i.reorder)?'<span class="warn">Reorder</span>':''}</td><td>${S.moves.some(m=>m.sku===i.sku||(m.comps&&m.comps.some(c=>c.sku===i.sku))||m.fg===i.sku)?'':`<button class="btn sm red" data-act="delItem" data-arg="${k}">×</button>`}</td></tr>`}).join('');
+ const rows=S.items.map((i,k)=>{const s=sk.st[i.sku];return `<tr><td>${esc(i.sku)}</td><td>${inp(`items.${k}.desc`,i.desc)}</td><td>${CATS[i.cat]||i.cat}${i.batch?" 🏷":""}</td><td>${esc(i.uom)}</td><td><select data-p="items.${k}.val"><option value="WA"${i.val!=='FIFO'?" selected":""}>Wtd avg</option><option value="FIFO"${i.val==='FIFO'?" selected":""}>FIFO</option></select></td><td class="n">${inp(`items.${k}.qty0`,i.qty0,1,'number')}</td><td class="n">${inp(`items.${k}.rate0`,i.rate0,1,'number')}</td><td class="n">${fmt(s.qty)}</td><td class="n">${fmt(s.val)}</td><td class="${s.err.length?'bad':''}">${s.err.length?'Negative!':''}${num(i.reorder)>0&&s.qty<=num(i.reorder)?'<span class="warn">Reorder</span>':''}</td><td>${S.moves.some(m=>m.sku===i.sku||(m.comps&&m.comps.some(c=>c.sku===i.sku))||m.fg===i.sku)?'':`<button class="btn sm red" data-act="delItem" data-arg="${k}">×</button>`}</td></tr>`}).join('');
  const fgs=S.items.filter(i=>i.cat==='FG'),bomRows=S.bom.map((b,k)=>`<tr><td>${esc(b.fg)}</td><td>${esc(b.comp)}</td><td class="n">${b.qty}</td><td class="n">${b.waste}%</td><td class="n">${fmt(b.conv)}</td><td><button class="btn sm red" data-act="delBom" data-arg="${k}">×</button></td></tr>`).join('');
  return `<div class="card"><h2>Add stock item</h2><div class="row3">
  ${field('SKU code','<input id="siSku" placeholder="RM-001 / FG-001">')}${field('Description','<input id="siDesc">')}
  ${field('Category',`<select id="siCat">${cats.map(c=>`<option value="${c}">${CATS[c]}</option>`).join('')}</select>`)}
  ${field('UOM','<input id="siUom" value="KG">')}${field('Opening qty','<input id="siQ" type="number" step="0.001" value="0">')}${field('Opening rate ₹','<input id="siR" type="number" step="0.01" value="0">')}
- ${field('Reorder level','<input id="siRo" type="number" value="0">')}</div><button class="btn" data-act="addItem">Add item</button></div>
- <div class="card"><h2>Stock register (weighted average)</h2><div class="tw"><table><tr><th>SKU</th><th>Description</th><th>Category</th><th>UOM</th><th class="n">Open qty</th><th class="n">Open rate</th><th class="n">Qty now</th><th class="n">Value ₹</th><th>Alert</th><th></th></tr>${rows||'<tr><td colspan=10>No items</td></tr>'}
- <tr class="tot"><td colspan=7>Closing stock: RM ${fmt(sk.tot.RM)} · WIP ${fmt(sk.tot.WIP)} · FG ${fmt(sk.tot.FG)}</td><td class="n">${fmt(sk.total)}</td><td colspan=2></td></tr></table></div>
+ ${field('Reorder level','<input id="siRo" type="number" value="0">')}${field('Valuation method','<select id="siVal"><option value="WA">Weighted average</option><option value="FIFO">FIFO</option></select>')}${field('Track batch / lot / serial?','<select id="siBatch"><option value="false">No</option><option value="true">Yes</option></select>')}</div><button class="btn" data-act="addItem">Add item</button></div>
+ <div class="card"><h2>Stock register</h2><div class="tw"><table><tr><th>SKU</th><th>Description</th><th>Category</th><th>UOM</th><th>Valuation</th><th class="n">Open qty</th><th class="n">Open rate</th><th class="n">Qty now</th><th class="n">Value ₹</th><th>Alert</th><th></th></tr>${rows||'<tr><td colspan=11>No items</td></tr>'}
+ <tr class="tot"><td colspan=8>Closing stock: RM+Stores ${fmt(sk.tot.RM)} · WIP ${fmt(sk.tot.WIP)} · FG ${fmt(sk.tot.FG)}</td><td class="n">${fmt(sk.total)}</td><td colspan=2></td></tr></table></div>
  <div class="note">Purchases/Sales vouchers with a stock item update quantity automatically. Closing stock flows to Trading A/c, Balance Sheet and Bank DP.</div></div>
+ ${stockExtra(sk,null)}
  <div class="card"><h2>Bill of materials &amp; production</h2><div class="row3">
  ${field('Finished good',`<select id="bFg">${opt(fgs.map(i=>[i.sku,i.sku+' - '+i.desc]))}</select>`)}${field('Component item',`<select id="bComp">${opt(S.items.filter(i=>i.cat!=='FG').map(i=>[i.sku,i.sku+' - '+i.desc]))}</select>`)}
  ${field('Std qty per FG unit','<input id="bQty" type="number" step="0.0001">')}${field('Wastage %','<input id="bWaste" type="number" value="0">')}${field('Conversion cost / FG unit ₹ (first row only)','<input id="bConv" type="number" value="0">')}</div>
@@ -351,29 +369,26 @@ function vStock(){
  <button class="btn" data-act="produce">Post production</button></div>`;
 }
 /* ---- Assets ---- */
-function depCalc(a){
- const r=num(a.rate)/100,open=num(a.open);let add=num(a.add);
- let d=open*r;
- if(add>0&&a.addDate){const days=daysBetween(a.addDate,S.cfg.fyEnd)+1;d+=add*r*(days>=180?1:0.5)}else d+=add*r;
- return r2(d);
-}
+function depCalc(a){return S.cfg.depLaw==='book'?depBook(a):depIT(a)}
 function vAssets(){
- const rows=S.assets.map((a,k)=>`<tr><td>${esc(a.desc)}</td><td>${lname(a.ledger)}</td><td class="n">${inp(`assets.${k}.rate`,a.rate,1,'number')}</td><td class="n">${inp(`assets.${k}.open`,a.open,1,'number')}</td><td class="n">${inp(`assets.${k}.add`,a.add,1,'number')}</td><td>${inp(`assets.${k}.addDate`,a.addDate,0,'date')}</td><td class="n">${fmt(depCalc(a))}</td><td><button class="btn sm red" data-act="delAsset" data-arg="${k}">×</button></td></tr>`).join('');
- const tot=S.assets.reduce((a,x)=>a+depCalc(x),0);
- return `<div class="card"><h2>Add asset</h2><div class="row3">${field('Description','<input id="aDesc">')}
- ${field('Fixed-asset ledger',`<select id="aLed">${lopt(['FA'])}</select>`)}${field('Dep. rate % (WDV)','<input id="aRate" type="number" value="15">')}
+ const rows=S.assets.map((a,k)=>`<tr><td>${esc(a.desc)}</td><td>${inp(`assets.${k}.cat`,a.cat)}</td><td>${lname(a.ledger)}</td><td class="n">${inp(`assets.${k}.rate`,a.rate,1,'number')}</td><td><select data-p="assets.${k}.method"><option${a.method==='WDV'?' selected':''}>WDV</option><option${a.method==='SLM'?' selected':''}>SLM</option></select></td><td class="n">${inp(`assets.${k}.bookRate`,a.bookRate,1,'number')}</td><td class="n">${inp(`assets.${k}.resid`,a.resid,1,'number')}</td><td class="n">${inp(`assets.${k}.gross`,a.gross,1,'number')}</td><td class="n">${inp(`assets.${k}.open`,a.open,1,'number')}</td><td class="n">${inp(`assets.${k}.add`,a.add,1,'number')}</td><td>${inp(`assets.${k}.addDate`,a.addDate,0,'date')}</td><td class="n">${inp(`assets.${k}.sale`,a.sale,1,'number')}</td><td>${inp(`assets.${k}.saleDate`,a.saleDate,0,'date')}</td><td class="n">${disposal(a)?fmt(disposal(a).gain):'-'}</td><td class="n">${fmt(depBook(a))}</td><td class="n">${fmt(depIT(a))}</td><td><button class="btn sm red" data-act="delAsset" data-arg="${k}">×</button></td></tr>`).join('');
+ const tot=S.assets.reduce((a,x)=>a+depCalc(x),0),ds=depSchedule();
+ return `<div class="card"><h2>Add asset</h2><div class="row3">${field('Description','<input id="aDesc">')}${field('Category (e.g. Plant & Machinery)','<input id="aCat">')}
+ ${field('Fixed-asset ledger',`<select id="aLed">${lopt(['FA'])}</select>`)}${field('Income-tax block rate % (WDV)','<input id="aRate" type="number" value="15">')}
+ ${field('Companies Act method',`<select id="aMeth"><option>WDV</option><option>SLM</option></select>`)}${field('Companies Act rate %','<input id="aBRate" type="number" value="15">')}${field('Residual value %','<input id="aRes" type="number" value="5">')}
+ ${field('Opening gross cost ₹ (for SLM)','<input id="aGross" type="number" value="0">')}
  ${field('Opening WDV ₹','<input id="aOpen" type="number" value="0">')}${field('Addition this year ₹','<input id="aAdd" type="number" value="0">')}${field('Put-to-use date (additions)',`<input id="aDate" type="date" value="${S.cfg.fyStart}">`)}</div>
  <button class="btn" data-act="addAsset">Add asset</button></div>
- <div class="card"><h2>Asset register &amp; depreciation (WDV)</h2><div class="tw"><table><tr><th>Asset</th><th>Ledger</th><th class="n">Rate %</th><th class="n">Opening WDV</th><th class="n">Additions</th><th>Used from</th><th class="n">Depreciation ₹</th><th></th></tr>${rows||'<tr><td colspan=8>No assets</td></tr>'}
- <tr class="tot"><td colspan=6>Total depreciation for the year</td><td class="n">${fmt(tot)}</td><td></td></tr></table></div>
- <div class="note">Additions used for fewer than 180 days in the year get half-rate depreciation. Book the purchase of the asset through a Payment/Journal voucher to the fixed-asset ledger, then post depreciation once at year-end. Depreciation here follows the entered rate (use Income-tax or Companies Act rates as your accountant advises); disposals are not computed.</div>
- <button class="btn" data-act="postDep">Post depreciation voucher (dated FY end)</button></div>`;
+ <div class="card"><h2>Asset register — two depreciation laws</h2><div class="tw"><table><tr><th>Asset</th><th>Category</th><th>Ledger</th><th class="n">IT rate %</th><th>Book method</th><th class="n">Book rate %</th><th class="n">Residual %</th><th class="n">Gross cost</th><th class="n">Opening WDV</th><th class="n">Additions</th><th>Used from</th><th class="n">Sale value ₹</th><th>Sale date</th><th class="n">Gain / (loss) ₹</th><th class="n">Book dep. ₹</th><th class="n">IT dep. ₹</th><th></th></tr>${rows||'<tr><td colspan=17>No assets</td></tr>'}
+ <tr class="tot"><td colspan=14>Depreciation to be posted (${S.cfg.depLaw==='book'?'Companies Act basis':'Income-tax basis'})</td><td colspan=2 class="n">${fmt(tot)}</td><td></td></tr></table></div>
+ <div class="note">Income-tax: additions used under 180 days get half-rate. Companies Act: additions are pro-rated by days, SLM keeps a residual value (default 5%), and depreciation never takes an asset below its residual value. The two differ by a timing difference (see Reports → Dep. Schedule: ₹ ${fmt(ds.tot.diff||0)}). Choose which basis is posted in Setup → Controls. Purchase of the asset is booked through a Payment / Journal voucher to the fixed-asset ledger; To record a sale, enter the sale value and date, post depreciation first, then tap <b>Post disposal voucher</b>: the written-down value leaves the fixed-asset ledger, sale money goes to your bank ledger and the gain or loss is booked.</div>
+ <button class="btn alt" data-act="postDisp">Post disposal voucher(s)</button> <button class="btn" data-act="postDep">Post depreciation voucher (dated FY end)</button></div>`;
 }
 /* ---- Reports ---- */
 function vReports(noNav){
  const b=books(),R=ratios(b);
- const tabs=[['tb','Trial Balance'],['pl','Trading & P&L'],['bs','Balance Sheet'],['ann','Annexures'],['ledger','Ledger Statement'],['age','Debtors Ageing'],['ratio','Ratios'],['full','Full pack (print)']];
- if(UI.rep==='full'&&!noNav){const keep=UI.rep;const parts=['tb','pl','bs','ann','age','ratio'].map(k=>{UI.rep=k;return vReports(true)});UI.rep=keep;
+ const tabs=REP_TABS;
+ if(UI.rep==='full'&&!noNav){const keep=UI.rep;const parts=['tb','pl','bs','cf','ff','sch','ann','dep','mfg','mis','age','ratio'].map(k=>{UI.rep=k;return vReports(true)});UI.rep=keep;
   return navCard(tabs)+parts.map(p=>`<div style="page-break-after:always">${p}</div>`).join('')}
  let body='';
  const head=t=>`<div class="rtitle"><b>${esc(S.cfg.name||'Business name')}</b>${t}<br><small>FY ${dd(S.cfg.fyStart)} to ${dd(S.cfg.fyEnd)} · Amounts in ₹</small></div>`;
@@ -392,7 +407,7 @@ function vReports(noNav){
  }else if(UI.rep==='bs'){
   const rs=(a)=>a.map(x=>`<tr><td>${x[0]}</td><td class="n">${fmt(x[1])}</td></tr>`).join('');
   body=head('<br>BALANCE SHEET')+`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(300px,1fr))"><div class="tw"><table><tr><th>Capital &amp; Liabilities</th><th class="n">₹</th></tr>
-  ${rs([['Capital & Reserves (opening)',b.cap],['Add: Net profit for the year',b.pat],['Unsecured Loans',b.usl],['Term Loans',b.tl],['Working Capital Loans (CC/OD)',b.cc],['Sundry Creditors',b.cred],['Other Current Liabilities',b.ocl],['Duties & Taxes payable',b.dutyCr]])}
+  ${rs([[capLabels().cap+' & '+capLabels().res+' (opening, net of '+capLabels().draw.toLowerCase()+')',b.cap],['Add: Net profit for the year',b.pat],['Unsecured Loans',b.usl],['Term Loans',b.tl],['Working Capital Loans (CC/OD)',b.cc],['Sundry Creditors',b.cred],['Other Current Liabilities',b.ocl],['Duties & Taxes payable',b.dutyCr]])}
   <tr class="tot"><td>TOTAL</td><td class="n">${fmt(b.liabTotal)}</td></tr></table></div>
   <div class="tw"><table><tr><th>Assets</th><th class="n">₹</th></tr>${rs([['Fixed Assets (net block)',b.fa],['Intangible / Preliminary',b.intg],['Investments & other non-current',b.ofa],['Closing Stock - RM',b.sk.tot.RM],['Closing Stock - WIP',b.sk.tot.WIP],['Closing Stock - FG',b.sk.tot.FG],['Sundry Debtors',b.debt],['Cash & Bank',b.cash],['Loans, Advances & other CA',b.adv],['GST/TDS receivable',b.dutyDr]])}
   <tr class="tot"><td>TOTAL</td><td class="n">${fmt(b.assetTotal)}</td></tr></table></div></div>
@@ -417,6 +432,8 @@ function vReports(noNav){
   body=head('<br>AGE-WISE SUNDRY DEBTORS as on '+dd(d.asOf))+`<div class="tw"><table><tr><th>Customer</th><th>Invoice</th><th>Date</th><th class="n">Age (days)</th><th class="n">Outstanding ₹</th></tr>${a.rows.map(r=>`<tr><td>${esc(r.party)}</td><td>${esc(r.no)}</td><td>${dd(r.date)}</td><td class="n">${r.age}</td><td class="n">${fmt(r.amt)}</td></tr>`).join('')||'<tr><td colspan=5>No outstanding debtors</td></tr>'}</table></div>
   <div class="tw"><table><tr><th>0-30</th><th>31-60</th><th>61-90</th><th>91-180</th><th>&gt;180</th><th>Total</th></tr><tr>${a.bk.map(x=>`<td class="n">${fmt(x)}</td>`).join('')}<td class="n"><b>${fmt(a.total)}</b></td></tr></table></div>
   <div class="note">Receipts are matched against the oldest invoices first, so the balance outstanding is aged from the latest invoices backwards.</div>`;
+ }else if(EXT_REPS[UI.rep]){
+  body=head('')+EXT_REPS[UI.rep](b,R);
  }else{
   const rr=[['Current Ratio','CA ÷ CL',isFinite(R.cr)?R.cr.toFixed(2):'-','≥ 1.33 (≥ 1.00 for small MSME)'],['Quick Ratio','(CA − stock) ÷ CL',isFinite(R.quick)?R.quick.toFixed(2):'-','≥ 1.00'],
   ['TOL / TNW','Outside liabilities ÷ Tangible Net Worth',isFinite(R.tolTnw)?R.tolTnw.toFixed(2):'-','≤ 3 to 5'],['TOL / Adjusted TNW','(TNW + unsecured loans)',isFinite(R.tolAtnw)?R.tolAtnw.toFixed(2):'-','≤ 5'],
@@ -443,6 +460,7 @@ function vDP(){
  <tr><td>Effective DP (lower of DP and sanctioned limit ₹ ${fmt(d.limit)})</td><td colspan=4></td><td class="n">${fmt(d.eff)}</td></tr>
  <tr><td>Less: CC / OD outstanding (ledgers in Working Capital Loans)</td><td colspan=4></td><td class="n">${fmt(d.out)}</td></tr>
  <tr class="tot"><td>AVAILABLE DP / (IRREGULARITY)</td><td colspan=4></td><td class="n ${d.avail<0?'bad':'ok'}">${fmt(d.avail)}</td></tr></table></div>
+ <div class="note">Age-wise debtors: eligible (≤ ${k.cover} days) <b>₹ ${fmt(d.elig)}</b> · ineligible (&gt; ${k.cover} days) <b>₹ ${fmt(d.inel)}</b>. Receivables older than the cover period are excluded from drawing power.</div>
  <p>DP utilisation: <b>${pct(d.util)}</b> ${d.avail<0?'<span class="bad">— account is over drawing power; arrange funds / stock statement before the bank flags it.</span>':''}</p>
  <button class="btn alt" data-act="print">Print / Save as PDF</button></div>`;
 }
@@ -468,7 +486,7 @@ function vPack(){
 const ACT={
  rep(a){UI.rep=a;rerender()},print(){window.print()},jrow(){UI.jrows++;rerender()},
  backup(){download('MSMEBooks_backup_'+today()+'.json',JSON.stringify(S));audit('Backup downloaded');save()},
- restore(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.v!==1||!d.ledgers)throw 0;S=d;save();toast('Backup restored');render()}catch(e){toast('Not a valid backup file',1)}};r.readAsText(f)},
+ restore(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.v!==1||!d.ledgers)throw 0;S=migrate(d);save();toast('Backup restored');render()}catch(e){toast('Not a valid backup file',1)}};r.readAsText(f)},
  tour(){HELP.open('tour')},
  fullPrint(){UI.rep='full';tab='reports';render()},
  eraseDemo(){if(confirm('Erase the demo data and start with a blank set of books? (You can load the demo again later from the Dashboard.)')){S=blank();save();tab='setup';render();toast('Demo erased — start with your business details')}},
@@ -480,7 +498,7 @@ const ACT={
   if(!confirm('Delete voucher '+v.no+'?'))return;S.vouchers=S.vouchers.filter(x=>x.id!=id);S.moves=S.moves.filter(m=>m.ref!==v.no);audit('Voucher deleted '+v.no);save();rerender()},
  postV(){postVoucher()},
  addItem(){const s=$('siSku').value.trim();if(!s||!$('siDesc').value.trim())return toast('SKU and description required',1);if(S.items.some(i=>i.sku===s))return toast('SKU exists',1);
-  S.items.push({sku:s,desc:$('siDesc').value.trim(),cat:$('siCat').value,uom:$('siUom').value.trim()||'NOS',qty0:num($('siQ').value),rate0:num($('siR').value),reorder:num($('siRo').value)});audit('Item added '+s);save();rerender()},
+  S.items.push({sku:s,desc:$('siDesc').value.trim(),cat:$('siCat').value,uom:$('siUom').value.trim()||'NOS',qty0:num($('siQ').value),rate0:num($('siR').value),reorder:num($('siRo').value),val:$('siVal').value,batch:$('siBatch').value==='true'});audit('Item added '+s);save();rerender()},
  delItem(i){S.items.splice(+i,1);save();rerender()},
  addBom(){const fg=$('bFg').value,c=$('bComp').value,q=num($('bQty').value);if(!fg||!c||q<=0)return toast('Pick FG, component and quantity',1);
   const first=!S.bom.some(b=>b.fg===fg);S.bom.push({fg,comp:c,qty:q,waste:num($('bWaste').value),conv:first?num($('bConv').value):0});save();rerender()},
@@ -495,7 +513,7 @@ const ACT={
   if(bad.length){S.moves.pop();return toast('Not enough stock: '+bad.join(', '),1)}
   audit('Production '+ref+' '+fg+' x'+q);save();toast('Production recorded');rerender()},
  addAsset(){const d=$('aDesc').value.trim();if(!d)return toast('Description required',1);
-  S.assets.push({id:Date.now(),desc:d,ledger:$('aLed').value,rate:num($('aRate').value),open:num($('aOpen').value),add:num($('aAdd').value),addDate:$('aDate').value});save();rerender()},
+  S.assets.push({id:Date.now(),desc:d,cat:$('aCat').value.trim(),ledger:$('aLed').value,rate:num($('aRate').value),method:$('aMeth').value,bookRate:num($('aBRate').value),resid:num($('aRes').value),gross:num($('aGross').value)||num($('aOpen').value),open:num($('aOpen').value),add:num($('aAdd').value),addDate:$('aDate').value});save();rerender()},
  delAsset(i){S.assets.splice(+i,1);save();rerender()},
  postDep(){
   if(!S.assets.length)return toast('No assets',1);const dep=S.ledgers.find(l=>l.group==='DEP');if(!dep)return toast('No depreciation ledger',1);
@@ -506,6 +524,22 @@ const ACT={
   lines.push({code:dep.code,dr:r2(tot),cr:0});for(const k in by)lines.push({code:k,dr:0,cr:r2(by[k])});
   const no=nextNo('Journal');S.vouchers.push({id:Date.now(),no,date,type:'Journal',narr:'Depreciation for the year',lines,meta:{kind:'dep'}});audit('Depreciation posted '+no);save();toast('Depreciation posted');rerender()},
  exportPack(){const p=bankPack();const nm=(S.cfg.name||'Business').replace(/[^A-Za-z0-9 ]/g,'').trim().replace(/\s+/g,'_');download('BankPack_'+nm+'_'+S.cfg.fyEnd.slice(0,4)+'.json',JSON.stringify(p,null,1));audit('Bank pack exported');save()},
+ postDisp(){
+  const list=S.assets.filter(a=>num(a.sale)>0&&a.saleDate);if(!list.length)return toast('Enter sale value and date on an asset first',1);
+  const bank=S.ledgers.find(l=>l.code==='2402')||S.ledgers.find(l=>l.group==='CASH'),gain=S.ledgers.find(l=>l.group==='OINC'),loss=S.ledgers.find(l=>l.group==='IEXP');
+  if(!bank||!gain||!loss)return toast('Need a bank, other-income and expense ledger',1);let n=0;
+  list.forEach(a=>{const d=disposal(a);if(S.cfg.lockDate&&a.saleDate<=S.cfg.lockDate)return;if(a.saleDate<S.cfg.fyStart||a.saleDate>S.cfg.fyEnd)return;
+   const old=S.vouchers.find(v=>v.meta&&v.meta.kind==='disp'&&v.meta.asset===a.id);if(old)S.vouchers=S.vouchers.filter(v=>v!==old);
+   const lines=[{code:bank.code,dr:d.sale,cr:0},{code:a.ledger,dr:0,cr:r2(d.wdv)}];
+   if(d.gain>0)lines.push({code:gain.code,dr:0,cr:d.gain});else if(d.gain<0)lines.push({code:loss.code,dr:-d.gain,cr:0});
+   const no=nextNo('Journal');S.vouchers.push({id:Date.now()+n,no,date:a.saleDate,type:'Journal',narr:'Sale of asset: '+a.desc,lines,meta:{kind:'disp',asset:a.id},status:'Approved',by:S.cfg.maker||'User',at:new Date().toISOString()});n++});
+  audit('Disposal posted x'+n);save();toast(n+' disposal voucher(s) posted');rerender()},
+ setList(k,v){S.cfg[k]=v.split(',').map(x=>x.trim()).filter(Boolean);save();rerender()},
+ cmp(a){UI.cmp=a;rerender()},
+ brsAdd(){const a=num($('brA').value);if(a<=0)return toast('Enter amount',1);S.brs.items.push({t:$('brT').value,ref:$('brR').value,amt:a});save();rerender()},
+ brsDel(i){S.brs.items.splice(+i,1);save();rerender()},
+ approveV(id){const v=S.vouchers.find(x=>x.id==id);if(!v)return;const c=S.cfg;if(c.checker&&c.maker&&c.checker===c.maker&&v.by===c.checker)return toast('Maker and checker must be different people',1);v.status='Approved';v.appBy=c.checker||'Checker';v.appAt=new Date().toISOString();audit('Voucher approved '+v.no);save();toast('Approved '+v.no);rerender()},
+ ask(){UI.ans=smartQuery($('sqIn').value);UI.sq=$('sqIn').value;rerender()},
  sample(){if(S.vouchers.length||S.items.length){if(!confirm('This will replace current data with a demo business. Continue?'))return}loadSample();render();toast('Sample data loaded')}
 };
 function nextNo(t){const n=S.cfg.next[t]++;return S.cfg.pre[t]+String(n).padStart(4,'0')}
@@ -524,8 +558,8 @@ function postVoucher(){
   if(tax>0&&!(t==='Sales'?gl:gi))return toast('Create a GST '+(t==='Sales'?'Output':'Input')+' ledger (group Duties & Taxes)',1);
   if(t==='Sales'){lines=[{code:party,dr:tot,cr:0},{code:led,dr:0,cr:amt}];if(tax>0)lines.push({code:gl.code,dr:0,cr:tax})}
   else{lines=[{code:led,dr:amt,cr:0}];if(tax>0)lines.push({code:gi.code,dr:tax,cr:0});lines.push({code:party,dr:0,cr:tot})}
-  meta={party,taxable:amt,tax,total:tot,gst:g,bill:t==='Purchase'?($('vBill').value||''):''};
-  const sku=$('vItem').value,q=num($('vQty').value);if(sku&&q>0)mv={sku,qty:q,rate:amt/q};
+  meta={party,taxable:amt,tax,total:tot,gst:g,sup:$('vSup').value,bill:t==='Purchase'?($('vBill').value||''):''};
+  const sku=$('vItem').value,q=num($('vQty').value);if(sku&&q>0)mv={sku,qty:q,rate:amt/q,batch:$('vBatch').value.trim(),expiry:$('vExp').value};
  }else if(t==='Receipt'||t==='Payment'||t==='Contra'){
   const a=$('vA').value,bb=$('vB').value,amt=A();if(amt<=0)return toast('Enter amount',1);if(a===bb)return toast('Both ledgers are the same',1);
   lines=t==='Receipt'?[{code:a,dr:amt,cr:0},{code:bb,dr:0,cr:amt}]:t==='Payment'?[{code:bb,dr:amt,cr:0},{code:a,dr:0,cr:amt}]:[{code:bb,dr:amt,cr:0},{code:a,dr:0,cr:amt}];
@@ -536,8 +570,8 @@ function postVoucher(){
  const dr=r2(lines.reduce((a,l)=>a+l.dr,0)),cr=r2(lines.reduce((a,l)=>a+l.cr,0));
  if(dr<=0||Math.abs(dr-cr)>0.005)return toast('Debit '+fmt(dr)+' ≠ Credit '+fmt(cr),1);
  const no=nextNo(t),id=Date.now()+Math.floor(Math.random()*1000);
- const v={id,no,date,type:t,narr,lines,meta};S.vouchers.push(v);
- if(mv){S.moves.push({id,date,type:t==='Sales'?'out':'in',sku:mv.sku,qty:mv.qty,rate:mv.rate,ref:no});
+ const v={id,no,date,type:t,narr,lines,meta,status:c.makerChecker?'Pending':'Approved',by:c.maker||'User',at:new Date().toISOString(),br:$('vBr')?$('vBr').value:'',cc:$('vCc')?$('vCc').value:''};S.vouchers.push(v);
+ if(mv){S.moves.push({id,date,type:t==='Sales'?'out':'in',sku:mv.sku,qty:mv.qty,rate:mv.rate,ref:no,batch:mv.batch,expiry:mv.expiry});
   if(t==='Sales'&&!S.cfg.negStock){const sk=stockCalc();if(sk.st[mv.sku]&&sk.st[mv.sku].err.length){S.vouchers.pop();S.moves.pop();S.cfg.next[t]--;return toast('Not enough stock for '+mv.sku,1)}}}
  audit('Voucher '+no);save();toast('Posted '+no);UI.vq='';rerender();
 }
@@ -576,8 +610,272 @@ function loadSample(){
  // production on 2026-06-30 (100 units) – placed before sales dates matter for stock; use early date
  S.moves.push({id:999,date:'2026-04-30',type:'prod',fg:'FG-301',qty:300,comps:[{sku:'RM-101',qty:7800},{sku:'RM-102',qty:472.5},{sku:'ST-401',qty:60}],conv:350,ref:'PRD-1'});
  S.moves.push({id:1000,date:'2026-09-01',type:'prod',fg:'FG-301',qty:100,comps:[{sku:'RM-101',qty:2600},{sku:'RM-102',qty:157.5},{sku:'ST-401',qty:20}],conv:350,ref:'PRD-2'});
- S.demo=true;audit('Sample data loaded');save();
+ S.cfg.branches=['Ambala Plant','Delhi Sales Office'];S.cfg.costCenters=['Fabrication','Packing','Administration'];S.cfg.maker='Accountant';S.cfg.checker='Proprietor';
+ S.items.find(i=>i.sku==='ST-401').cat='SP';S.items.find(i=>i.sku==='RM-102').val='FIFO';S.items.find(i=>i.sku==='RM-101').batch=true;
+ S.moves.forEach(m=>{if(m.type==='in'&&m.sku==='RM-101'){m.batch=m.date<'2026-06-01'?'B-26-01':'B-26-02'}});
+ S.vouchers.forEach(v=>{if(v.type==='Sales'||v.type==='Purchase'){v.br=v.type==='Sales'?'Delhi Sales Office':'Ambala Plant';v.cc=v.type==='Sales'?'Packing':'Fabrication'}});
+ S.assets[1].method='SLM';S.assets[1].bookRate=6.33;S.assets[1].gross=2400000;S.assets[1].cat='Plant & Machinery';S.assets[0].cat='Building';S.assets[2].cat='Computers & furniture';S.assets[2].bookRate=31.67;
+ S.tds[0].base=180000;S.tds[0].ded=1800;S.tds[0].dep=1800;S.tds[1].base=96000;S.tds[1].ded=0;S.tds[1].dep=0;
+ S.brs={ledger:'2402',passbook:0,items:[{t:'I',ref:'Cheque 004512 to Steel Traders',amt:25000},{t:'D',ref:'Cash deposit 10-Dec',amt:40000}]};
+ migrate(S);S.brs.passbook=r2(brsCalc(books()).recon);S.demo=true;audit('Sample data loaded');save();
 }
+/* ============ v1.2 EXTENSIONS (from ERP_2026 workbook) ============ */
+const AV=()=>S.vouchers.filter(v=>v.status!=='Pending');
+function migrate(o){
+ const c=o.cfg;
+ if(c.depLaw==null)c.depLaw='it';if(c.makerChecker==null)c.makerChecker=false;if(c.maker==null)c.maker='';if(c.checker==null)c.checker='';
+ if(!c.branches)c.branches=[];if(!c.costCenters)c.costCenters=[];if(c.taxRate==null)c.taxRate=25.17;
+ o.items.forEach(i=>{if(!i.val)i.val='WA';if(i.batch==null)i.batch=false});
+ o.assets.forEach(a=>{if(a.cat==null)a.cat='';if(a.bookRate==null)a.bookRate=a.rate;if(!a.method)a.method='WDV';if(a.resid==null)a.resid=5;if(a.gross==null)a.gross=a.open;if(a.sale==null){a.sale=0;a.saleDate=''}});
+ if(!o.tds)o.tds=defTds();
+ if(!o.brs)o.brs={ledger:'',passbook:0,items:[]};
+ o.vouchers.forEach(v=>{if(!v.status)v.status='Approved'});
+ return o;
+}
+function defTds(){return [
+ {sec:'194C',desc:'Contractors / job work',rate:1,thr:100000,base:0,ded:0,dep:0},
+ {sec:'194J',desc:'Professional / technical fees',rate:10,thr:50000,base:0,ded:0,dep:0},
+ {sec:'194I(a)',desc:'Rent - plant & machinery',rate:2,thr:600000,base:0,ded:0,dep:0},
+ {sec:'194I(b)',desc:'Rent - land, building, furniture',rate:10,thr:600000,base:0,ded:0,dep:0},
+ {sec:'194H',desc:'Commission / brokerage',rate:2,thr:20000,base:0,ded:0,dep:0},
+ {sec:'194A',desc:'Interest (other than bank)',rate:10,thr:10000,base:0,ded:0,dep:0},
+ {sec:'194Q',desc:'Purchase of goods (above ₹50 lakh)',rate:0.1,thr:5000000,base:0,ded:0,dep:0}]}
+/* ---- opening vs closing helpers ---- */
+function opG(b,g){return b.list.filter(l=>l.group===g).reduce((a,l)=>a+l.od-l.oc,0)}
+function clG(b,g){return b.gs(g)}
+/* ---- Cash flow (indirect) ---- */
+function cashFlow(b){
+ const d=g=>clG(b,g)-opG(b,g); // increase in debit-balance (asset-like)
+ const rows=[],add=(t,v,k)=>rows.push({t,v:r2(v),k:k||''});
+ add('Net profit before tax',b.pbt);add('Add: Depreciation',b.dep);add('Add: Finance cost (shown under financing)',b.fin);
+ const opPre=b.pbt+b.dep+b.fin;add('Operating profit before working-capital changes',opPre,'s');
+ add('(Increase) / decrease in sundry debtors',-d('DEBT'));add('(Increase) / decrease in stock',-(b.closeStock-b.openStock));
+ add('(Increase) / decrease in loans, advances & other current assets',-d('ADV'));
+ add('Increase / (decrease) in sundry creditors',d('CRED')*-1);add('Increase / (decrease) in other current liabilities',-d('OCL'));
+ add('Increase / (decrease) in duties & taxes (net)',-d('DUTY'));
+ const wc=-d('DEBT')-(b.closeStock-b.openStock)-d('ADV')-d('CRED')-d('OCL')-d('DUTY');
+ add('Less: Income tax paid / provided',-b.tax);
+ const cfo=opPre+wc-b.tax;add('A. NET CASH FROM OPERATING ACTIVITIES',cfo,'t');
+ const capex=d('FA')+b.dep;add('Purchase of fixed assets (net block movement + depreciation)',-capex);
+ add('(Increase) / decrease in intangible / preliminary',-d('INT'));add('(Increase) / decrease in investments & other non-current assets',-d('OFA'));
+ const cfi=-capex-d('INT')-d('OFA');add('B. NET CASH FROM INVESTING ACTIVITIES',cfi,'t');
+ add('Increase / (decrease) in capital & reserves (net of drawings)',-d('CAP'));add('Increase / (decrease) in unsecured loans',-d('USL'));
+ add('Increase / (decrease) in term loans',-d('TL'));add('Increase / (decrease) in cash credit / OD',-d('CC'));add('Less: Interest paid',-b.fin);
+ const cff=-d('CAP')-d('USL')-d('TL')-d('CC')-b.fin;add('C. NET CASH FROM FINANCING ACTIVITIES',cff,'t');
+ const net=cfo+cfi+cff,oc=opG(b,'CASH'),cc=clG(b,'CASH');
+ add('NET INCREASE / (DECREASE) IN CASH (A+B+C)',net,'t');add('Opening cash & bank balance',oc);add('Closing cash & bank balance (computed)',oc+net,'s');
+ return {rows,net:r2(net),opening:r2(oc),closing:r2(cc),diff:r2(oc+net-cc),cfo:r2(cfo),cfi:r2(cfi),cff:r2(cff)};
+}
+/* ---- Funds flow ---- */
+function fundsFlow(b){
+ const d=g=>clG(b,g)-opG(b,g);
+ const ffo=b.pat+b.dep,capex=d('FA')+b.dep;
+ const src=[['Funds from operations (PAT + depreciation)',ffo],['Increase in capital & reserves (net of drawings)',-d('CAP')],['Increase in unsecured loans',-d('USL')],['Increase in term loans',-d('TL')]];
+ const app=[['Purchase of fixed assets',capex],['Increase in intangible / preliminary',d('INT')],['Increase in investments & other non-current assets',d('OFA')]];
+ const fix=a=>a.map(x=>({t:x[0],v:r2(x[1])}));
+ const S1=fix(src),A1=fix(app);
+ // negative sources become applications and vice versa
+ const sTot=S1.reduce((a,x)=>a+x.v,0),aTot=A1.reduce((a,x)=>a+x.v,0),surplus=sTot-aTot;
+ const nwcAt=(debt,adv,cash,stk,duty,cc,cred,ocl)=>debt+adv+cash+stk+Math.max(duty,0)-(cc+cred+ocl+Math.max(-duty,0));
+ const nwcClose=nwcAt(clG(b,'DEBT'),clG(b,'ADV'),clG(b,'CASH'),b.closeStock,clG(b,'DUTY'),-clG(b,'CC'),-clG(b,'CRED'),-clG(b,'OCL'));
+ const nwcOpen=nwcAt(opG(b,'DEBT'),opG(b,'ADV'),opG(b,'CASH'),b.openStock,opG(b,'DUTY'),-opG(b,'CC'),-opG(b,'CRED'),-opG(b,'OCL'));
+ return {src:S1,app:A1,sTot:r2(sTot),aTot:r2(aTot),surplus:r2(surplus),nwcOpen:r2(nwcOpen),nwcClose:r2(nwcClose),dNwc:r2(nwcClose-nwcOpen),diff:r2(surplus-(nwcClose-nwcOpen))};
+}
+/* ---- GST / TDS ---- */
+function gstHub(){
+ const mon={};let intra=0,inter=0;
+ AV().forEach(v=>{if(v.type!=='Sales'&&v.type!=='Purchase')return;const m=v.date.slice(0,7);mon[m]=mon[m]||{outT:0,out:0,itc:0,inT:0};
+  const tx=v.meta.tax||0;if(v.type==='Sales'){mon[m].outT+=v.meta.taxable||0;mon[m].out+=tx;if(v.meta.sup==='Inter')inter+=tx;else intra+=tx}else{mon[m].inT+=v.meta.taxable||0;mon[m].itc+=tx}});
+ const ms=Object.keys(mon).sort();let o=0,i=0;ms.forEach(m=>{o+=mon[m].out;i+=mon[m].itc});
+ const net=o-i;
+ const out={cgst:r2(intra/2),sgst:r2(intra/2),igst:r2(inter)};
+ const tds=S.tds.map(t=>{const base=num(t.base),elig=base>num(t.thr),should=elig?r2(base*num(t.rate)/100):0;return {...t,should,short:r2(Math.max(0,should-num(t.ded))),payable:r2(num(t.ded)-num(t.dep))}});
+ return {ms,mon,o:r2(o),i:r2(i),net:r2(net),out,tds,tdsPay:r2(tds.reduce((a,t)=>a+t.payable,0)),tdsShort:r2(tds.reduce((a,t)=>a+t.short,0))};
+}
+/* ---- BRS ---- */
+function brsCalc(b){
+ const B=S.brs,l=b.L[B.ledger||''];const book=l?l.net:0;let I=0,D=0,C=0,Ch=0;
+ B.items.forEach(x=>{const a=num(x.amt);if(x.t==='I')I+=a;else if(x.t==='D')D+=a;else if(x.t==='C')C+=a;else Ch+=a});
+ const recon=book+I-D+C-Ch;return {book:r2(book),I:r2(I),D:r2(D),C:r2(C),Ch:r2(Ch),recon:r2(recon),pb:num(B.passbook),diff:r2(recon-num(B.passbook))};
+}
+/* ---- Dual-law depreciation ---- */
+function depBook(a){
+ if(num(a.sale)>0&&a.saleDate){const dd_=Math.max(0,Math.min(1,(daysBetween(S.cfg.fyStart,a.saleDate)+1)/365));return r2(Math.max(0,(num(a.open)+num(a.add))*num(a.bookRate)/100*dd_))}
+ const open=num(a.open),add=num(a.add),br=num(a.bookRate)/100,gross=num(a.gross)||open,res=num(a.resid)/100;
+ const pr=(add>0&&a.addDate)?Math.min(1,(daysBetween(a.addDate,S.cfg.fyEnd)+1)/365):1;
+ let d;
+ if(a.method==='SLM'){const base=(gross*(1-res))*br+add*(1-res)*br*pr;d=base;const cap=Math.max(0,open+add-(gross+add)*res);d=Math.min(d,cap)}
+ else{d=open*br+add*br*pr;const cap=Math.max(0,open+add-(gross+add)*res);d=Math.min(d,cap)}
+ return r2(Math.max(0,d));
+}
+function depIT(a){const r=num(a.rate)/100,open=num(a.open),add=num(a.add);if(num(a.sale)>0){return r2(Math.max(0,open+add-num(a.sale))*r)}let d=open*r;if(add>0&&a.addDate){const days=daysBetween(a.addDate,S.cfg.fyEnd)+1;d+=add*r*(days>=180?1:0.5)}else d+=add*r;return r2(d)}
+function disposal(a){const s=num(a.sale);if(s<=0)return null;const wdv=num(a.open)+num(a.add)-depCalc(a);return {sale:s,wdv:r2(wdv),gain:r2(s-wdv)}}
+function depSchedule(){
+ const by={};S.assets.forEach(a=>{const k=a.cat||a.desc;const o=by[k]=by[k]||{cat:k,open:0,add:0,book:0,it:0};o.open+=num(a.open);o.add+=num(a.add);o.book+=depBook(a);o.it+=depIT(a)});
+ const rows=Object.values(by).map(o=>({...o,open:r2(o.open),add:r2(o.add),book:r2(o.book),it:r2(o.it),diff:r2(o.it-o.book),closeBook:r2(o.open+o.add-o.book),closeIT:r2(o.open+o.add-o.it)}));
+ const tot=rows.reduce((t,r)=>{['open','add','book','it','diff','closeBook','closeIT'].forEach(k=>t[k]=r2((t[k]||0)+r[k]));return t},{});
+ return {rows,tot,dt:r2(tot.diff*num(S.cfg.taxRate)/100)};
+}
+/* ---- MIS ---- */
+function misCalc(b,R){
+ const s=b.sales,cos=b.openStock+b.purch+b.dexp-b.closeStock,over=b.iexp+b.fin+b.dep;
+ const dscr=(b.pat+b.dep+b.fin)/(b.fin+num(S.bank.tlCurr)||NaN);
+ const debtD=s>0?b.debt/s*365:NaN,credD=b.purch>0?b.cred/b.purch*365:NaN,stkD=cos>0?b.closeStock/cos*365:NaN;
+ const bepP=s>0&&isFinite(R.bep)?R.bep/s:NaN;
+ const row=(n,v,f,bm,test,rem)=>{const ok=isFinite(v)?test(v):null;return {n,v,f,bm,st:ok===null?'-':ok?'Good':'Watch',rem:ok===null?'Insufficient data':ok?rem[0]:rem[1]}};
+ const rows=[
+  row('Current ratio',R.cr,x=>x.toFixed(2),'≥ 1.33',x=>x>=1.33,['Adequate liquidity','Liquidity tight - improve working-capital funding']),
+  row('Quick ratio',R.quick,x=>x.toFixed(2),'≥ 1.00',x=>x>=1,['Comfortable','Depends on stock liquidation']),
+  row('TOL / TNW',R.tolTnw,x=>x.toFixed(2),'≤ 3.00',x=>x<=3,['Leverage within norm','High outside liabilities - build own funds']),
+  row('DSCR',dscr,x=>x.toFixed(2),'≥ 1.25',x=>x>=1.25,['Repayment capacity adequate','Cash accruals thin for instalments']),
+  row('Interest cover',R.icr,x=>x.toFixed(2),'≥ 2.00',x=>x>=2,['Comfortable','Interest burden high']),
+  row('Gross profit %',R.gpm*100,x=>x.toFixed(1)+'%','≥ 15%',x=>x>=15,['Healthy margin','Check pricing / material cost']),
+  row('Net profit %',R.npm*100,x=>x.toFixed(1)+'%','≥ 4%',x=>x>=4,['Healthy','Overheads eating margin']),
+  row('Overheads % of sales',s>0?over/s*100:NaN,x=>x.toFixed(1)+'%','≤ 15%',x=>x<=15,['Controlled','Review overhead items']),
+  row('Wages % of sales',s>0?b.wages/s*100:NaN,x=>x.toFixed(1)+'%','≤ 12%',x=>x<=12,['Normal','Labour cost heavy']),
+  row('Debtor days',debtD,x=>x.toFixed(0),'≤ 90',x=>x<=90,['Collections healthy','Slow collections - chase receivables']),
+  row('Creditor days',credD,x=>x.toFixed(0),'≤ 90',x=>x<=90,['Normal','Delayed supplier payments']),
+  row('Stock days (on cost of sales)',stkD,x=>x.toFixed(0),'≤ 90',x=>x<=90,['Normal','Slow-moving stock']),
+  row('Break-even % of sales',bepP*100,x=>x.toFixed(1)+'%','≤ 70%',x=>x<=70,['Good margin of safety','Thin margin of safety'])];
+ return {rows,bep:R.bep,mos:isFinite(bepP)?1-bepP:NaN};
+}
+/* ---- Entity-adaptive labels ---- */
+function capLabels(){
+ const c=S.cfg.constitution;
+ if(c==='Proprietorship')return {cap:"Proprietor's Capital Account",res:'Reserves (if any)',draw:"Proprietor's Drawings"};
+ if(c==='Partnership')return {cap:"Partners' Capital & Current Accounts",res:'Reserves',draw:"Partners' Drawings"};
+ if(c==='LLP')return {cap:"Partners' Contribution",res:'Reserves & Surplus',draw:"Partners' Drawings"};
+ if(c==='Private Limited'||c==='Public Limited')return {cap:'Share Capital',res:'Reserves & Surplus',draw:'Dividend / Appropriations'};
+ return {cap:'Corpus / Capital Fund',res:'General Fund / Reserves',draw:'Withdrawals'};
+}
+/* ---- Stock ledger / mfg / batch ---- */
+function stockLedger(sku){
+ const sk=stockCalc(sku);return sk.trace||[];
+}
+function batchReport(){
+ const m={};S.moves.forEach(x=>{if(!x.batch||!x.sku)return;const k=x.sku+'|'+x.batch;m[k]=m[k]||{sku:x.sku,batch:x.batch,exp:x.expiry||'',q:0};m[k].q+=x.type==='in'?x.qty:-x.qty;if(x.expiry)m[k].exp=x.expiry});
+ return Object.values(m).filter(r=>Math.abs(r.q)>1e-9);
+}
+function mfgReport(b){
+ const sk=b.sk,rows=Object.keys(CATS).map(k=>({cat:CATS[k],open:r2(sk.openC[k]||0),close:r2(sk.totC[k]||0)}));
+ const prod={};sk.prod.forEach(p=>{const o=prod[p.fg]=prod[p.fg]||{fg:p.fg,qty:0,cost:0,batches:0};o.qty+=p.qty;o.cost+=p.cost;o.batches++});
+ const pr=Object.values(prod).map(o=>({...o,qty:r2(o.qty),cost:r2(o.cost),avg:o.qty>0?r2(o.cost/o.qty):0,name:(S.items.find(i=>i.sku===o.fg)||{}).desc||''}));
+ return {rows,prod:pr};
+}
+/* ---- Schedules ---- */
+function schedules(b){
+ const led=(gs,neg)=>gs.flatMap(g=>b.list.filter(l=>l.group===g&&Math.abs(l.net)>0.005).map(l=>({name:l.name,v:r2(neg?-l.net:l.net)})));
+ const cl=capLabels(),tot=a=>r2(a.reduce((x,y)=>x+y.v,0));
+ const P=[
+  ['Schedule 1 - Revenue from operations',led(['SALES'],1)],['Schedule 2 - Other income',led(['OINC'],1)],
+  ['Schedule 3 - Cost of materials consumed',[{name:'Opening stock',v:r2(b.openStock)},...led(['PUR']),{name:'Less: closing stock',v:-r2(b.closeStock)}]],
+  ['Schedule 4 - Direct / manufacturing expenses',led(['DEXP'])],['Schedule 5 - Employee, administrative & selling expenses',led(['IEXP'])],
+  ['Schedule 6 - Finance cost, depreciation & tax',led(['FIN','DEP','TAX'])]];
+ const B=[
+  ['Schedule A - '+cl.cap+' & '+cl.res,[...led(['CAP'],1),{name:'Add: profit for the year',v:r2(b.pat)}]],['Schedule B - Unsecured loans',led(['USL'],1)],
+  ['Schedule C - Secured loans (term loans, CC / OD)',led(['TL','CC'],1)],['Schedule D - Current liabilities & provisions',led(['CRED','OCL'],1)],
+  ['Schedule E - Fixed assets (net block)',led(['FA'])],['Schedule F - Investments, intangibles & other non-current',led(['INT','OFA'])],
+  ['Schedule G - Inventories',[{name:'Raw material, packing & stores',v:r2(b.sk.tot.RM)},{name:'Work in progress',v:r2(b.sk.tot.WIP)},{name:'Finished / traded goods',v:r2(b.sk.tot.FG)}]],
+  ['Schedule H - Debtors, cash & other current assets',led(['DEBT','CASH','ADV','DUTY'])]];
+ return [...P,...B].map(s=>({title:s[0],rows:s[1],total:tot(s[1])}));
+}
+/* ---- Branch / cost-centre ---- */
+function ccReport(){
+ const m={};AV().forEach(v=>{const k=(v.br||'-')+' / '+(v.cc||'-');v.lines.forEach(l=>{const g=(S.ledgers.find(x=>x.code===l.code)||{}).group;if(!g)return;const o=m[k]=m[k]||{k,inc:0,exp:0};
+  if(['SALES','OINC'].includes(g))o.inc+=l.cr-l.dr;else if(['PUR','DEXP','IEXP','FIN','DEP'].includes(g))o.exp+=l.dr-l.cr})});
+ return Object.values(m).map(o=>({k:o.k,inc:r2(o.inc),exp:r2(o.exp),net:r2(o.inc-o.exp)}));
+}
+/* ---- Smart Query ---- */
+function smartQuery(q){
+ q=(q||'').toLowerCase().trim();if(!q)return 'Type a question such as: total sales, profit, who owes me most, stock value, GST payable, drawing power, current ratio.';
+ const b=books(),R=ratios(b),d=bankDP(b),g=gstHub(),I=x=>'₹ '+fmt(x);
+ const has=(...w)=>w.some(x=>q.includes(x));
+ if(has('pending','approve'))return S.vouchers.filter(v=>v.status==='Pending').length+' voucher(s) are waiting for approval.';
+ if(has('gst','tax payable','itc'))return `GST output ${I(g.o)}, input credit ${I(g.i)}; net ${g.net>=0?'payable':'refundable / carried'} ${I(Math.abs(g.net))}.`;
+ if(has('tds'))return `TDS deducted but not deposited: ${I(g.tdsPay)}. Short deduction as per thresholds: ${I(g.tdsShort)}.`;
+ if(has('owe','top debtor','who owes','biggest debtor','largest debtor')){const a=d.ag.rows.reduce((m,r)=>{m[r.party]=(m[r.party]||0)+r.amt;return m},{});const t=Object.entries(a).sort((x,y)=>y[1]-x[1])[0];return t?`Largest debtor: ${t[0]} owes ${I(t[1])}.`:'No debtor balances outstanding.'}
+ if(has('overdue','ageing','aging','older'))return `Debtors older than ${S.bank.cover} days: ${I(d.inel)} (eligible within cover: ${I(d.elig)}).`;
+ if(has('debtor','receivable'))return `Sundry debtors: ${I(b.debt)}; average collection ${isFinite(R.debtDays)?R.debtDays.toFixed(0):'-'} days.`;
+ if(has('creditor','payable','supplier'))return `Sundry creditors: ${I(b.cred)}.`;
+ if(has('drawing power','dp ','limit','available'))return S.bank.limit?`Effective DP ${I(d.eff)}, CC outstanding ${I(d.out)}, available ${I(d.avail)}.`:'Set the CC limit in Bank DP first.';
+ if(has('reorder','low stock'))return (S.items.filter(i=>num(i.reorder)>0&&(b.sk.st[i.sku]||{qty:0}).qty<=num(i.reorder)).map(i=>i.sku).join(', ')||'No item is at or below its reorder level.');
+ if(has('stock','inventory'))return `Closing stock ${I(b.closeStock)} (RM ${I(b.sk.tot.RM)}, WIP ${I(b.sk.tot.WIP)}, FG ${I(b.sk.tot.FG)}).`;
+ if(has('gross'))return `Gross profit ${I(b.gp)} (${pct(R.gpm)} of sales).`;
+ if(has('profit','pat','loss','earn'))return `Net profit after tax ${I(b.pat)} (${pct(R.npm)} of sales).`;
+ if(has('sale','turnover','revenue'))return `Sales (net of GST) ${I(b.sales)}.`;
+ if(has('purchase'))return `Purchases ${I(b.purch)}.`;
+ if(has('cash','bank balance'))return `Cash & bank balance ${I(b.cash)}.`;
+ if(has('current ratio'))return `Current ratio ${isFinite(R.cr)?R.cr.toFixed(2):'-'}.`;
+ if(has('net worth','networth','tnw'))return `Tangible net worth ${I(R.tnw)}.`;
+ if(has('loan','term loan','borrow'))return `Term loans ${I(b.tl)}, cash credit ${I(b.cc)}, unsecured loans ${I(b.usl)}.`;
+ if(has('expense','spend')){const e=b.list.filter(l=>['DEXP','IEXP'].includes(l.group)).sort((x,y)=>y.net-x.net)[0];return e?`Largest expense: ${e.name} ${I(e.net)}.`:'No expenses booked.'}
+ if(has('depreciation'))return `Depreciation for the year ${I(b.dep||depSchedule().tot.book||0)}.`;
+ if(has('break','bep'))return `Break-even sales ${I(R.bep)}.`;
+ return 'I could not match that. Try: sales, profit, debtors, creditors, stock, GST, TDS, cash, drawing power, current ratio, loans, expenses, break-even.';
+}
+
+/* ---- v1.2 UI ---- */
+const ROW=(cells)=>`<tr>${cells.map(c=>`<td${c&&c.n?' class="n"':''}>${c&&c.h!=null?c.h:c}</td>`).join('')}</tr>`;
+const N=v=>({n:1,h:fmt(v)});
+function stmtTable(rows){return `<div class="tw stmt"><table><tr><th>Particulars</th><th class="n">₹</th></tr>${rows.map(r=>r.k?`<tr class="tot"><td>${r.t}</td><td class="n">${fmt(r.v)}</td></tr>`:`<tr><td>${r.t}</td><td class="n">${fmt(r.v)}</td></tr>`).join('')}</table></div>`}
+const EXT_REPS={
+ cf(b){const c=cashFlow(b);return `<div class="rtitle-sub"><b>CASH FLOW STATEMENT (Indirect method)</b></div>${stmtTable(c.rows)}<div class="note ${Math.abs(c.diff)<=0.5?'ok':'bad'}">Closing cash per books ₹ ${fmt(c.closing)} · Difference ${fmt(c.diff)} ${Math.abs(c.diff)<=0.5?'— RECONCILED ✔':'— check opening balances / vouchers'}</div>`},
+ ff(b){const f=fundsFlow(b);const t=a=>`<div class="tw stmt"><table>${a.map(x=>`<tr><td>${x.t}</td><td class="n">${fmt(x.v)}</td></tr>`).join('')}</table></div>`;
+  return `<b>FUNDS FLOW STATEMENT</b><h3>Long-term sources</h3>${t(f.src)}<p>Total sources: <b>${fmt(f.sTot)}</b></p><h3>Long-term applications</h3>${t(f.app)}<p>Total applications: <b>${fmt(f.aTot)}</b></p>
+  <div class="note"><b>Net long-term surplus / (deficit): ₹ ${fmt(f.surplus)}</b> — a deficit means long-term needs were met from working-capital funds.</div>
+  <div class="tw stmt"><table><tr><th>Net working capital (CA − CL)</th><th class="n">₹</th></tr><tr><td>Opening</td><td class="n">${fmt(f.nwcOpen)}</td></tr><tr><td>Closing</td><td class="n">${fmt(f.nwcClose)}</td></tr><tr class="tot"><td>Increase / (decrease)</td><td class="n">${fmt(f.dNwc)}</td></tr></table></div>
+  <div class="note ${Math.abs(f.diff)<=0.5?'ok':'bad'}">Surplus − change in NWC = ${fmt(f.diff)} ${Math.abs(f.diff)<=0.5?'— RECONCILED ✔':'— check'}</div>`},
+ sch(b){const sc=schedules(b);return `<b>SCHEDULES TO THE FINANCIAL STATEMENTS</b>`+sc.map(s=>`<h3>${s.title}</h3><div class="tw stmt"><table>${s.rows.map(x=>`<tr><td>${esc(x.name)}</td><td class="n">${fmt(x.v)}</td></tr>`).join('')||'<tr><td colspan=2>—</td></tr>'}<tr class="tot"><td>Total</td><td class="n">${fmt(s.total)}</td></tr></table></div>`).join('')},
+ dep(b){const d=depSchedule();return `<b>FIXED ASSET SCHEDULE — Companies Act (book) vs Income Tax</b><div class="tw stmt"><table><tr><th>Category</th><th class="n">Opening</th><th class="n">Additions</th><th class="n">Book dep.</th><th class="n">IT dep.</th><th class="n">Timing diff. (IT − Book)</th><th class="n">Closing (book)</th><th class="n">Closing (IT)</th></tr>
+  ${d.rows.map(r=>ROW([esc(r.cat),N(r.open),N(r.add),N(r.book),N(r.it),N(r.diff),N(r.closeBook),N(r.closeIT)])).join('')||'<tr><td colspan=8>No assets</td></tr>'}
+  <tr class="tot"><td>Total</td>${['open','add','book','it','diff','closeBook','closeIT'].map(k=>`<td class="n">${fmt(d.tot[k]||0)}</td>`).join('')}</tr></table></div>
+  <div class="note">Indicative deferred tax on the timing difference at ${S.cfg.taxRate}%: <b>₹ ${fmt(d.dt)}</b> ${d.dt>=0?'(liability — IT depreciation higher)':'(asset)'}. Depreciation posted to books uses the <b>${S.cfg.depLaw==='book'?'Companies Act / book':'Income-tax'}</b> basis (Setup → Controls).</div>`},
+ mis(b,R){const m=misCalc(b,R);return `<b>MIS RATIO DASHBOARD — with benchmarks &amp; remarks</b><div class="tw stmt"><table><tr><th>Indicator</th><th class="n">Actual</th><th>Benchmark</th><th>Status</th><th>Remark</th></tr>
+  ${m.rows.map(r=>`<tr><td>${r.n}</td><td class="n"><b>${isFinite(r.v)?r.f(r.v):'-'}</b></td><td>${r.bm}</td><td class="${r.st==='Good'?'ok':r.st==='Watch'?'bad':''}">${r.st}</td><td>${r.rem}</td></tr>`).join('')}</table></div>
+  <div class="note">Break-even sales ₹ ${fmt(m.bep)} · Margin of safety ${isFinite(m.mos)?(m.mos*100).toFixed(1)+'%':'-'}. Benchmarks are general bank norms; your bank may use different cut-offs.</div>`},
+ mfg(b){const m=mfgReport(b);return `<b>MANUFACTURING INVENTORY REPORT</b><div class="tw stmt"><table><tr><th>Category</th><th class="n">Opening ₹</th><th class="n">Closing ₹</th><th class="n">Change ₹</th></tr>${m.rows.map(r=>ROW([r.cat,N(r.open),N(r.close),N(r.close-r.open)])).join('')}</table></div>
+  <h3>Production summary (BOM based)</h3><div class="tw stmt"><table><tr><th>Finished good</th><th>Runs</th><th class="n">Qty</th><th class="n">Total cost ₹</th><th class="n">Avg cost / unit ₹</th></tr>${m.prod.map(p=>ROW([esc(p.fg+' '+p.name),p.batches,N(p.qty),N(p.cost),N(p.avg)])).join('')||'<tr><td colspan=5>No production recorded</td></tr>'}</table></div>`},
+ cc(){const r=ccReport();return `<b>BRANCH / COST-CENTRE PROFITABILITY</b><div class="tw stmt"><table><tr><th>Branch / Cost centre</th><th class="n">Income ₹</th><th class="n">Expense ₹</th><th class="n">Net ₹</th></tr>${r.map(x=>ROW([esc(x.k),N(x.inc),N(x.exp),N(x.net)])).join('')||'<tr><td colspan=4>Tag vouchers with a branch / cost centre (define them in Setup → Controls)</td></tr>'}</table></div>`}
+};
+const REP_TABS=[['tb','Trial Balance'],['pl','Trading & P&L'],['bs','Balance Sheet'],['cf','Cash Flow'],['ff','Funds Flow'],['sch','Schedules'],['ann','Annexures'],['dep','Dep. Schedule'],['mfg','Mfg Inventory'],['mis','MIS Dashboard'],['cc','Branch / Cost centre'],['ledger','Ledger Statement'],['age','Debtors Ageing'],['ratio','Ratios'],['full','Full pack (print)']];
+/* ---- Compliance tab: GST / TDS / BRS ---- */
+function vComp(){
+ const b=books(),g=gstHub(),br=brsCalc(b);const sub=UI.cmp||'gst';
+ const nav=`<div class="card noprint"><nav style="padding:0">${[['gst','GST'],['tds','TDS'],['brs','Bank Reconciliation']].map(t=>`<button style="background:${sub===t[0]?'#0f766e':'#e2e8f0'};color:${sub===t[0]?'#fff':'#14213d'}" data-act="cmp" data-arg="${t[0]}">${t[1]}</button>`).join('')}</nav></div>`;
+ if(sub==='gst')return nav+`<div class="card"><h2>GST summary — output vs input tax credit</h2><div class="grid">
+  <div class="kpi"><span>Output GST</span><b>₹ ${fmt(g.o)}</b></div><div class="kpi"><span>Input tax credit</span><b>₹ ${fmt(g.i)}</b></div><div class="kpi"><span>${g.net>=0?'Net GST payable':'Excess ITC'}</span><b class="${g.net>0?'bad':'ok'}">₹ ${fmt(Math.abs(g.net))}</b></div></div>
+  <div class="tw stmt"><table><tr><th>Output split</th><th class="n">₹</th></tr><tr><td>CGST</td><td class="n">${fmt(g.out.cgst)}</td></tr><tr><td>SGST / UTGST</td><td class="n">${fmt(g.out.sgst)}</td></tr><tr><td>IGST (inter-state)</td><td class="n">${fmt(g.out.igst)}</td></tr></table></div>
+  <h3>Month-wise (GSTR-3B style)</h3><div class="tw stmt"><table><tr><th>Month</th><th class="n">Outward taxable</th><th class="n">Output tax</th><th class="n">Inward taxable</th><th class="n">ITC</th><th class="n">Net payable</th></tr>
+  ${g.ms.map(m=>ROW([m,N(g.mon[m].outT),N(g.mon[m].out),N(g.mon[m].inT),N(g.mon[m].itc),N(g.mon[m].out-g.mon[m].itc)])).join('')||'<tr><td colspan=6>No GST vouchers</td></tr>'}</table></div>
+  <div class="note">Mark each Sales / Purchase voucher as Intra-state or Inter-state when posting (default intra). This is a working summary for your CA — file returns on the GST portal.</div></div>`;
+ if(sub==='tds')return nav+`<div class="card"><h2>TDS compliance — sections, thresholds and deposit status</h2><div class="tw stmt"><table><tr><th>Section</th><th>Nature</th><th class="n">Rate %</th><th class="n">Threshold ₹</th><th class="n">Paid / credited ₹</th><th class="n">Should deduct ₹</th><th class="n">Deducted ₹</th><th class="n">Deposited ₹</th><th class="n">Payable ₹</th><th class="n">Short ₹</th></tr>
+  ${g.tds.map((t,k)=>`<tr><td>${esc(t.sec)}</td><td>${esc(t.desc)}</td><td class="n">${inp(`tds.${k}.rate`,t.rate,1,'number')}</td><td class="n">${inp(`tds.${k}.thr`,t.thr,1,'number')}</td><td class="n">${inp(`tds.${k}.base`,t.base,1,'number')}</td><td class="n">${fmt(t.should)}</td><td class="n">${inp(`tds.${k}.ded`,t.ded,1,'number')}</td><td class="n">${inp(`tds.${k}.dep`,t.dep,1,'number')}</td><td class="n">${fmt(t.payable)}</td><td class="n ${t.short>0?'bad':''}">${fmt(t.short)}</td></tr>`).join('')}
+  <tr class="tot"><td colspan=8>Total</td><td class="n">${fmt(g.tdsPay)}</td><td class="n">${fmt(g.tdsShort)}</td></tr></table></div>
+  <div class="note">Rates and thresholds are editable — confirm the current figures with your CA (they change with each Finance Act). Deposit TDS by the 7th of the following month.</div></div>`;
+ return nav+`<div class="card"><h2>Bank reconciliation statement</h2><div class="row3">${field('Bank ledger (books)',`<select data-p="brs.ledger"><option value="">- select -</option>${lopt(['CASH'],S.brs.ledger)}</select>`)}${field('Balance as per bank passbook ₹',inp('brs.passbook',S.brs.passbook,1,'number'))}</div>
+  <div class="row3">${field('Item type',`<select id="brT"><option value="I">Cheque issued, not yet presented (+)</option><option value="D">Deposit not yet credited by bank (−)</option><option value="C">Credit in bank not in books (+)</option><option value="B">Debit / charge in bank not in books (−)</option></select>`)}${field('Reference / date','<input id="brR">')}${field('Amount ₹','<input id="brA" type="number" step="0.01">')}</div>
+  <button class="btn" data-act="brsAdd">Add item</button>
+  <div class="tw stmt"><table><tr><th>Type</th><th>Reference</th><th class="n">₹</th><th></th></tr>${S.brs.items.map((x,k)=>`<tr><td>${{I:'Issued not presented',D:'Deposit not cleared',C:'Bank credit not in books',B:'Bank debit not in books'}[x.t]}</td><td>${esc(x.ref)}</td><td class="n">${fmt(num(x.amt))}</td><td><button class="btn sm red" data-act="brsDel" data-arg="${k}">×</button></td></tr>`).join('')||'<tr><td colspan=4>No reconciling items</td></tr>'}</table></div>
+  <div class="tw stmt"><table><tr><td>Balance as per books</td><td class="n">${fmt(br.book)}</td></tr><tr><td>Add: cheques issued, not presented</td><td class="n">${fmt(br.I)}</td></tr><tr><td>Less: deposits not yet credited</td><td class="n">${fmt(br.D)}</td></tr><tr><td>Add: credits in bank not in books</td><td class="n">${fmt(br.C)}</td></tr><tr><td>Less: debits in bank not in books</td><td class="n">${fmt(br.Ch)}</td></tr>
+  <tr class="tot"><td>Reconciled bank balance</td><td class="n">${fmt(br.recon)}</td></tr><tr><td>Balance as per passbook</td><td class="n">${fmt(br.pb)}</td></tr><tr class="tot"><td>Unreconciled difference</td><td class="n ${Math.abs(br.diff)<=0.5?'ok':'bad'}">${fmt(br.diff)}</td></tr></table></div></div>`;
+}
+/* ---- Setup controls card ---- */
+function setupControls(){const c=S.cfg;return `<div class="card"><h2>2b. Controls — depreciation law, approvals, branches &amp; cost centres</h2><div class="row3">
+ ${field('Depreciation posted on',`<select data-p="cfg.depLaw"><option value="it"${c.depLaw==='it'?' selected':''}>Income-tax block rates</option><option value="book"${c.depLaw==='book'?' selected':''}>Companies Act (SLM / WDV, residual %)</option></select>`)}
+ ${field('Tax rate for deferred-tax estimate %',inp('cfg.taxRate',c.taxRate,1,'number'))}
+ ${field('Maker-checker approval',`<select data-p="cfg.makerChecker" data-t="b"><option value="false"${!c.makerChecker?' selected':''}>Off — vouchers post directly</option><option value="true"${c.makerChecker?' selected':''}>On — vouchers stay Pending until a checker approves</option></select>`)}
+ ${field('Maker (data-entry person)',inp('cfg.maker',c.maker))}${field('Checker (approver)',inp('cfg.checker',c.checker))}
+ ${field('Branches (comma separated)',`<input id="cfgBr" value="${esc(c.branches.join(', '))}" onchange="ACT.setList('branches',this.value)">`)}
+ ${field('Cost centres (comma separated)',`<input id="cfgCc" value="${esc(c.costCenters.join(', '))}" onchange="ACT.setList('costCenters',this.value)">`)}</div>
+ <div class="note">Pending vouchers do not enter the books, stock or reports until approved. Voucher prefixes and next numbers are set above. Every voucher records who created it and when.</div></div>`}
+function stockExtra(sk,b){
+ const sel=UI.sku||(S.items[0]&&S.items[0].sku);const lg=sel?stockCalc(sel).trace||[]:[];
+ const br=batchReport();
+ return `<div class="card"><h2>Stock ledger (movement-wise)</h2>${field('Item',`<select data-ui="sku">${opt(S.items.map(i=>[i.sku,i.sku+' - '+i.desc]),sel)}</select>`)}
+ <div class="tw stmt"><table><tr><th>Date</th><th>Ref</th><th>Batch</th><th>Expiry</th><th class="n">Qty in</th><th class="n">Qty out</th><th class="n">Balance qty</th><th class="n">Balance ₹</th></tr>
+ ${lg.map(r=>ROW([dd(r.date),esc(r.ref||''),esc(r.batch||''),esc(r.expiry||''),N(r.inq),N(r.outq),N(r.bq),N(r.bv)])).join('')||'<tr><td colspan=8>No movements</td></tr>'}</table></div></div>
+ <div class="card"><h2>Batch / lot-wise stock</h2><div class="tw stmt"><table><tr><th>Item</th><th>Batch / lot / serial</th><th>Expiry</th><th class="n">Qty</th></tr>${br.map(r=>ROW([esc(r.sku),esc(r.batch),esc(r.exp),N(r.q)])).join('')||'<tr><td colspan=4>No batch-tagged movements. Enter a batch no. when posting a purchase or sale with a stock item.</td></tr>'}</table></div></div>`}
+
 /* ===== Shared language layer: English / हिन्दी / ਪੰਜਾਬੀ ===== */
 (function(){
 const LANGS=[['en','English'],['hi','हिन्दी'],['pa','ਪੰਜਾਬੀ']];
@@ -746,6 +1044,119 @@ I18N.add({
 '(≥ 1.00 for small MSME)':['(छोटे एमएसएमई के लिए ≥ 1.00)','(ਛੋਟੇ ਐੱਮਐੱਸਐੱਮਈ ਲਈ ≥ 1.00)'],'Part':['आंशिक','ਅੰਸ਼ਕ'],'Received from customer':['ग्राहक से प्राप्त','ਗਾਹਕ ਤੋਂ ਪ੍ਰਾਪਤ'],'Paid to supplier':['आपूर्तिकर्ता को भुगतान','ਸਪਲਾਇਰ ਨੂੰ ਭੁਗਤਾਨ'],'Sale of racks':['रैक की बिक्री','ਰੈਕਾਂ ਦੀ ਵਿਕਰੀ'],'Salaries & admin':['वेतन और प्रशासन','ਤਨਖ਼ਾਹ ਅਤੇ ਪ੍ਰਸ਼ਾਸਨ'],'CC repayment':['सीसी चुकौती','ਸੀਸੀ ਮੁੜ-ਅਦਾਇਗੀ'],'Steel purchase':['स्टील खरीद','ਸਟੀਲ ਖ਼ਰੀਦ'],'received':['प्राप्त','ਪ੍ਰਾਪਤ'],'for the year':['वर्ष के लिए','ਸਾਲ ਲਈ'],'Trading A/c':['व्यापार खाता','ਵਪਾਰ ਖਾਤਾ']
 });
 
+/* ===== v1.2 additions: Hindi / Punjabi ===== */
+I18N.add({
+'No.':['क्र.','ਨੰ.'],'Ref':['संदर्भ','ਹਵਾਲਾ'],'Good':['अच्छा','ਚੰਗਾ'],'Runs':['उत्पादन बार','ਉਤਪਾਦਨ ਵਾਰ'],
+'Batch':['बैच','ਬੈਚ'],'Month':['माह','ਮਹੀਨਾ'],'Net ₹':['शुद्ध ₹','ਸ਼ੁੱਧ ₹'],'Watch':['ध्यान दें','ਧਿਆਨ ਦਿਓ'],'Actual':['वास्तविक','ਅਸਲ'],'Branch':['शाखा','ਸ਼ਾਖਾ'],'Expiry':['समाप्ति तिथि','ਮਿਆਦ ਮੁੱਕਣ ਦੀ ਤਾਰੀਖ਼'],
+'Nature':['प्रकृति','ਕਿਸਮ'],'Remark':['टिप्पणी','ਟਿੱਪਣੀ'],'Status':['स्थिति','ਸਥਿਤੀ'],'Closing':['अंतिम','ਅੰਤਿਮ'],'Healthy':['स्वस्थ','ਸਿਹਤਮੰਦ'],'IT dep.':['आयकर मूल्यह्रास','ਆਮਦਨ ਕਰ ਘਸਾਈ'],
+'Section':['धारा','ਧਾਰਾ'],'Short ₹':['कम कटौती ₹','ਘੱਟ ਕਟੌਤੀ ₹'],'Wtd avg':['भारित औसत','ਭਾਰਿਤ ਔਸਤ'],'Approved':['स्वीकृत','ਮਨਜ਼ੂਰ'],'Pending':['लंबित','ਬਕਾਇਆ'],'Approve':['स्वीकृत करें','ਮਨਜ਼ੂਰ ਕਰੋ'],
+'Building':['भवन','ਇਮਾਰਤ'],'Change ₹':['परिवर्तन ₹','ਬਦਲਾਅ ₹'],'Income ₹':['आय ₹','ਆਮਦਨ ₹'],'Balance ₹':['शेष ₹','ਬਕਾਇਆ ₹'],'Benchmark':['मानक','ਮਾਪਦੰਡ'],'Book dep.':['बही मूल्यह्रास','ਬਹੀ ਘਸਾਈ'],
+'Cash Flow':['नकदी प्रवाह','ਨਕਦ ਪ੍ਰਵਾਹ'],'Closing ₹':['अंतिम ₹','ਅੰਤਿਮ ₹'],'Expense ₹':['व्यय ₹','ਖ਼ਰਚਾ ₹'],'IT dep. ₹':['आयकर मूल्यह्रास ₹','ਆਮਦਨ ਕਰ ਘਸਾਈ ₹'],'IT rate %':['आयकर दर %','ਆਮਦਨ ਕਰ ਦਰ %'],
+'Indicator':['सूचक','ਸੂਚਕ'],'Item type':['मद का प्रकार','ਮੱਦ ਦੀ ਕਿਸਮ'],'Opening ₹':['प्रारंभिक ₹','ਸ਼ੁਰੂਆਤੀ ₹'],'Payable ₹':['देय ₹','ਦੇਣਯੋਗ ₹'],'Reference':['संदर्भ','ਹਵਾਲਾ'],'Schedules':['अनुसूचियाँ','ਅਨੁਸੂਚੀਆਂ'],
+'Valuation':['मूल्यांकन','ਮੁੱਲ-ਅੰਕਣ'],'- select -':['- चुनें -','- ਚੁਣੋ -'],'Deducted ₹':['काटा गया ₹','ਕੱਟਿਆ ₹'],'Funds Flow':['निधि प्रवाह','ਫੰਡ ਪ੍ਰਵਾਹ'],'Gross cost':['सकल लागत','ਕੁੱਲ ਲਾਗਤ'],
+'Income-tax':['आयकर','ਆਮਦਨ ਕਰ'],'Output GST':['आउटपुट जीएसटी','ਆਊਟਪੁੱਟ ਜੀਐੱਸਟੀ'],'Output tax':['आउटपुट कर','ਆਊਟਪੁੱਟ ਕਰ'],'Residual %':['अवशिष्ट मूल्य %','ਬਕਾਇਆ ਮੁੱਲ %'],
+'Balance qty':['शेष मात्रा','ਬਕਾਇਆ ਮਾਤਰਾ'],'Book dep. ₹':['बही मूल्यह्रास ₹','ਬਹੀ ਘਸਾਈ ₹'],'Book method':['बही विधि','ਬਹੀ ਵਿਧੀ'],'Book rate %':['बही दर %','ਬਹੀ ਦਰ %'],'Comfortable':['आरामदायक','ਆਰਾਮਦਾਇਕ'],
+'Cost centre':['लागत केंद्र','ਲਾਗਤ ਕੇਂਦਰ'],'Deposited ₹':['जमा किया ₹','ਜਮ੍ਹਾਂ ₹'],'Net payable':['शुद्ध देय','ਸ਼ੁੱਧ ਦੇਣਯੋਗ'],'Status / by':['स्थिति / द्वारा','ਸਥਿਤੀ / ਵੱਲੋਂ'],'Supply type':['आपूर्ति का प्रकार','ਸਪਲਾਈ ਦੀ ਕਿਸਮ'],
+'Threshold ₹':['सीमा ₹','ਸੀਮਾ ₹'],'Closing (IT)':['अंतिम (आयकर)','ਅੰਤਿਮ (ਆਮਦਨ ਕਰ)'],'Output split':['आउटपुट विभाजन','ਆਊਟਪੁੱਟ ਵੰਡ'],'Total cost ₹':['कुल लागत ₹','ਕੁੱਲ ਲਾਗਤ ₹'],
+'Creditor days':['लेनदार दिन','ਲੈਣਦਾਰ ਦਿਨ'],'Day book':['रोज़नामचा','ਰੋਜ਼ਨਾਮਚਾ'],'Dep. Schedule':['मूल्यह्रास अनुसूची','ਘਸਾਈ ਅਨੁਸੂਚੀ'],'MIS Dashboard':['एमआईएस डैशबोर्ड','ਐੱਮਆਈਐੱਸ ਡੈਸ਼ਬੋਰਡ'],
+'Mfg Inventory':['विनिर्माण इन्वेंटरी','ਨਿਰਮਾਣ ਇਨਵੈਂਟਰੀ'],'Closing (book)':['अंतिम (बही)','ਅੰਤਿਮ (ਬਹੀ)'],'Healthy margin':['स्वस्थ मार्जिन','ਸਿਹਤਮੰਦ ਮਾਰਜਿਨ'],'Inward taxable':['अंतर्वर्ती करयोग्य','ਅੰਦਰ ਆਉਂਦਾ ਕਰ-ਯੋਗ'],
+'Stock register':['स्टॉक रजिस्टर','ਸਟਾਕ ਰਜਿਸਟਰ'],'Total sources:':['कुल स्रोत:','ਕੁੱਲ ਸਰੋਤ:'],'Net GST payable':['शुद्ध जीएसटी देय','ਸ਼ੁੱਧ ਜੀਐੱਸਟੀ ਦੇਣਯੋਗ'],'Outward taxable':['बहिर्वर्ती करयोग्य','ਬਾਹਰ ਜਾਂਦਾ ਕਰ-ਯੋਗ'],
+'Should deduct ₹':['कटौती होनी चाहिए ₹','ਕਟੌਤੀ ਹੋਣੀ ਚਾਹੀਦੀ ₹'],'Stores & Spares':['भंडार और पुर्ज़े','ਭੰਡਾਰ ਅਤੇ ਪੁਰਜ਼ੇ'],'Input tax credit':['इनपुट कर क्रेडिट','ਇਨਪੁੱਟ ਕਰ ਕ੍ਰੈਡਿਟ'],
+'Reference / date':['संदर्भ / तिथि','ਹਵਾਲਾ / ਤਾਰੀਖ਼'],'Residual value %':['अवशिष्ट मूल्य %','ਬਕਾਇਆ ਮੁੱਲ %'],'Valuation method':['मूल्यांकन विधि','ਮੁੱਲ-ਅੰਕਣ ਵਿਧੀ'],'Wages % of sales':['बिक्री का मजदूरी %','ਵਿਕਰੀ ਦੀ ਮਜ਼ਦੂਰੀ %'],
+'Weighted average':['भारित औसत','ਭਾਰਿਤ ਔਸਤ'],'Work in progress':['अर्ध-निर्मित माल','ਅਧ-ਬਣਿਆ ਮਾਲ'],'Add: Depreciation':['जोड़ें: मूल्यह्रास','ਜੋੜੋ: ਘਸਾਈ'],'Avg cost / unit ₹':['औसत लागत / इकाई ₹','ਔਸਤ ਲਾਗਤ / ਇਕਾਈ ₹'],
+'Expiry (optional)':['समाप्ति तिथि (वैकल्पिक)','ਮਿਆਦ ਮੁੱਕਣ ਦੀ ਤਾਰੀਖ਼ (ਚੋਣਵੀਂ)'],'Labour cost heavy':['श्रम लागत अधिक','ਮਜ਼ਦੂਰੀ ਲਾਗਤ ਵੱਧ'],'Long-term sources':['दीर्घकालीन स्रोत','ਲੰਮੇ ਸਮੇਂ ਦੇ ਸਰੋਤ'],
+'Paid / credited ₹':['भुगतान / जमा ₹','ਭੁਗਤਾਨ / ਜਮ੍ਹਾਂ ₹'],'Slow-moving stock':['धीमी गति का स्टॉक','ਹੌਲੀ ਵਿਕਣ ਵਾਲਾ ਸਟਾਕ'],'Checker (approver)':['जाँचकर्ता (अनुमोदक)','ਜਾਂਚਕਰਤਾ (ਮਨਜ਼ੂਰੀਦਾਤਾ)'],
+'IGST (inter-state)':['आईजीएसटी (अंतर-राज्य)','ਆਈਜੀਐੱਸਟੀ (ਅੰਤਰ-ਰਾਜੀ)'],'Inter-state (IGST)':['अंतर-राज्य (आईजीएसटी)','ਅੰਤਰ-ਰਾਜੀ (ਆਈਜੀਐੱਸਟੀ)'],'Bank Reconciliation':['बैंक समाधान','ਬੈਂਕ ਮਿਲਾਨ'],
+'Bank ledger (books)':['बैंक खाता (बही)','ਬੈਂਕ ਖਾਤਾ (ਬਹੀ)'],'Deposit not cleared':['जमा, खाते में नहीं आया','ਜਮ੍ਹਾਂ, ਖਾਤੇ ਵਿੱਚ ਨਹੀਂ ਆਇਆ'],'Less: Interest paid':['घटाएँ: चुकाया ब्याज','ਘਟਾਓ: ਅਦਾ ਕੀਤਾ ਵਿਆਜ'],
+'Less: closing stock':['घटाएँ: अंतिम स्टॉक','ਘਟਾਓ: ਅੰਤਿਮ ਸਟਾਕ'],'Total applications:':['कुल उपयोग:','ਕੁੱਲ ਵਰਤੋਂ:'],'Balance as per books':['बही के अनुसार शेष','ਬਹੀ ਅਨੁਸਾਰ ਬਕਾਇਆ'],
+'Batch / lot / serial':['बैच / लॉट / सीरियल','ਬੈਚ / ਲਾਟ / ਸੀਰੀਅਲ'],'Branch / Cost centre':['शाखा / लागत केंद्र','ਸ਼ਾਖਾ / ਲਾਗਤ ਕੇਂਦਰ'],'Companies Act method':['कंपनी अधिनियम विधि','ਕੰਪਨੀ ਐਕਟ ਵਿਧੀ'],
+'Companies Act rate %':['कंपनी अधिनियम दर %','ਕੰਪਨੀ ਐਕਟ ਦਰ %'],'Issued not presented':['जारी, प्रस्तुत नहीं','ਜਾਰੀ, ਪੇਸ਼ ਨਹੀਂ'],'Leverage within norm':['ऋण-अनुपात सीमा में','ਕਰਜ਼ਾ-ਅਨੁਪਾਤ ਹੱਦ ਅੰਦਰ'],
+'Overheads % of sales':['बिक्री का उपरिव्यय %','ਵਿਕਰੀ ਦਾ ਉਪਰਲਾ ਖ਼ਰਚਾ %'],'Break-even % of sales':['बिक्री का सम-विच्छेद %','ਵਿਕਰੀ ਦਾ ਬਰੇਕ-ਈਵਨ %'],'Good margin of safety':['सुरक्षा मार्जिन अच्छा','ਸੁਰੱਖਿਆ ਮਾਰਜਿਨ ਚੰਗਾ'],
+'Increase / (decrease)':['वृद्धि / (कमी)','ਵਾਧਾ / (ਕਮੀ)'],'Net profit before tax':['कर-पूर्व शुद्ध लाभ','ਕਰ ਤੋਂ ਪਹਿਲਾਂ ਸ਼ੁੱਧ ਮੁਨਾਫ਼ਾ'],'Review overhead items':['उपरिव्यय मदों की समीक्षा करें','ਉਪਰਲੇ ਖ਼ਰਚੇ ਦੀ ਸਮੀਖਿਆ ਕਰੋ'],
+'Batch / lot-wise stock':['बैच / लॉट अनुसार स्टॉक','ਬੈਚ / ਲਾਟ ਅਨੁਸਾਰ ਸਟਾਕ'],'Commission / brokerage':['कमीशन / दलाली','ਕਮਿਸ਼ਨ / ਦਲਾਲੀ'],'Contractors / job work':['ठेकेदार / जॉब वर्क','ਠੇਕੇਦਾਰ / ਜੌਬ ਵਰਕ'],
+'Depreciation posted on':['मूल्यह्रास इस आधार पर दर्ज','ਘਸਾਈ ਇਸ ਆਧਾਰ ’ਤੇ ਦਰਜ'],'Income-tax block rates':['आयकर ब्लॉक दरें','ਆਮਦਨ ਕਰ ਬਲਾਕ ਦਰਾਂ'],'Increase in term loans':['सावधि ऋण में वृद्धि','ਮਿਆਦੀ ਕਰਜ਼ੇ ਵਿੱਚ ਵਾਧਾ'],
+'Long-term applications':['दीर्घकालीन उपयोग','ਲੰਮੇ ਸਮੇਂ ਦੀ ਵਰਤੋਂ'],'Maker-checker approval':['निर्माता-जाँचकर्ता अनुमोदन','ਮੇਕਰ-ਚੈਕਰ ਮਨਜ਼ੂਰੀ'],'Raw Material / Packing':['कच्चा माल / पैकिंग','ਕੱਚਾ ਮਾਲ / ਪੈਕਿੰਗ'],
+'Balance as per passbook':['पासबुक के अनुसार शेष','ਪਾਸਬੁੱਕ ਅਨੁਸਾਰ ਬਕਾਇਆ'],'Reconciled bank balance':['समाधान किया बैंक शेष','ਮਿਲਾਨ ਕੀਤਾ ਬੈਂਕ ਬਕਾਇਆ'],'Unreconciled difference':['असमाधानित अंतर','ਅਣ-ਮਿਲਾਇਆ ਅੰਤਰ'],
+'Intra-state (CGST+SGST)':['अंतर्राज्यीय (सीजीएसटी+एसजीएसटी)','ਰਾਜ ਦੇ ਅੰਦਰ (ਸੀਜੀਐੱਸਟੀ+ਐੱਸਜੀਐੱਸਟੀ)'],'Add: profit for the year':['जोड़ें: वर्ष का लाभ','ਜੋੜੋ: ਸਾਲ ਦਾ ਮੁਨਾਫ਼ਾ'],
+'Purchase of fixed assets':['स्थायी संपत्ति की खरीद','ਪੱਕੀ ਸੰਪਤੀ ਦੀ ਖ਼ਰੀਦ'],'Rent - plant & machinery':['किराया - संयंत्र एवं मशीनरी','ਕਿਰਾਇਆ - ਪਲਾਂਟ ਅਤੇ ਮਸ਼ੀਨਰੀ'],'Schedule G - Inventories':['अनुसूची छ - माल-सूची','ਅਨੁਸੂਚੀ ਛ - ਮਾਲ-ਸੂਚੀ'],
+'Timing diff. (IT − Book)':['समय-अंतर (आयकर − बही)','ਸਮੇਂ ਦਾ ਅੰਤਰ (ਆਮਦਨ ਕਰ − ਬਹੀ)'],'Delayed supplier payments':['आपूर्तिकर्ताओं को भुगतान में देरी','ਸਪਲਾਇਰਾਂ ਨੂੰ ਭੁਗਤਾਨ ਵਿੱਚ ਦੇਰੀ'],'Maker (data-entry person)':['निर्माता (डेटा-प्रविष्टि करने वाला)','ਮੇਕਰ (ਡਾਟਾ ਦਰਜ ਕਰਨ ਵਾਲਾ)'],
+'Branches (comma separated)':['शाखाएँ (अल्पविराम से अलग)','ਸ਼ਾਖਾਵਾਂ (ਕਾਮੇ ਨਾਲ ਵੱਖ)'],'Interest (other than bank)':['ब्याज (बैंक के अलावा)','ਵਿਆਜ (ਬੈਂਕ ਤੋਂ ਇਲਾਵਾ)'],'Month-wise (GSTR-3B style)':['माहवार (जीएसटीआर-3बी शैली)','ਮਹੀਨਾਵਾਰ (ਜੀਐੱਸਟੀਆਰ-3ਬੀ ਢੰਗ)'],
+'Increase in unsecured loans':['असुरक्षित ऋण में वृद्धि','ਗ਼ੈਰ-ਸੁਰੱਖਿਅਤ ਕਰਜ਼ੇ ਵਿੱਚ ਵਾਧਾ'],'Opening cash & bank balance':['प्रारंभिक नकद और बैंक शेष','ਸ਼ੁਰੂਆਤੀ ਨਕਦ ਅਤੇ ਬੈਂਕ ਬਕਾਇਆ'],'Repayment capacity adequate':['चुकौती क्षमता पर्याप्त','ਮੁੜ-ਅਦਾਇਗੀ ਸਮਰੱਥਾ ਕਾਫ਼ੀ'],
+'Track batch / lot / serial?':['बैच / लॉट / सीरियल ट्रैक करें?','ਬੈਚ / ਲਾਟ / ਸੀਰੀਅਲ ਟਰੈਕ ਕਰਨਾ ਹੈ?'],'Schedule B - Unsecured loans':['अनुसूची ख - असुरक्षित ऋण','ਅਨੁਸੂਚੀ ਖ - ਗ਼ੈਰ-ਸੁਰੱਖਿਅਤ ਕਰਜ਼ੇ'],
+'Smart Query — ask your books':['स्मार्ट क्वेरी — अपनी बही से पूछें','ਸਮਾਰਟ ਸਵਾਲ — ਆਪਣੀ ਬਹੀ ਤੋਂ ਪੁੱਛੋ'],'Ask':['पूछें','ਪੁੱਛੋ'],'Stock ledger (movement-wise)':['स्टॉक खाता (गतिविधि अनुसार)','ਸਟਾਕ ਖਾਤਾ (ਹਰਕਤ ਅਨੁਸਾਰ)'],
+'Bank reconciliation statement':['बैंक समाधान विवरण','ਬੈਂਕ ਮਿਲਾਨ ਵਿਵਰਣ'],'Income-tax block rate % (WDV)':['आयकर ब्लॉक दर % (डब्ल्यूडीवी)','ਆਮਦਨ ਕਰ ਬਲਾਕ ਦਰ % (ਡਬਲਯੂਡੀਵੀ)'],'Net working capital (CA − CL)':['शुद्ध कार्यशील पूँजी (चालू संपत्ति − चालू देयताएँ)','ਸ਼ੁੱਧ ਕਾਰਜਸ਼ੀਲ ਪੂੰਜੀ (ਚਾਲੂ ਸੰਪਤੀ − ਚਾਲੂ ਦੇਣਦਾਰੀਆਂ)'],
+'Professional / technical fees':['पेशेवर / तकनीकी शुल्क','ਪੇਸ਼ੇਵਰ / ਤਕਨੀਕੀ ਫ਼ੀਸ'],'Stock days (on cost of sales)':['स्टॉक दिन (बिक्री लागत पर)','ਸਟਾਕ ਦਿਨ (ਵਿਕਰੀ ਲਾਗਤ ’ਤੇ)'],'(Increase) / decrease in stock':['(वृद्धि) / कमी - स्टॉक में','(ਵਾਧਾ) / ਕਮੀ - ਸਟਾਕ ਵਿੱਚ'],
+'Balance as per bank passbook ₹':['बैंक पासबुक के अनुसार शेष ₹','ਬੈਂਕ ਪਾਸਬੁੱਕ ਅਨੁਸਾਰ ਬਕਾਇਆ ₹'],'Cost centres (comma separated)':['लागत केंद्र (अल्पविराम से अलग)','ਲਾਗਤ ਕੇਂਦਰ (ਕਾਮੇ ਨਾਲ ਵੱਖ)'],'Opening gross cost ₹ (for SLM)':['प्रारंभिक सकल लागत ₹ (एसएलएम हेतु)','ਸ਼ੁਰੂਆਤੀ ਕੁੱਲ ਲਾਗਤ ₹ (ਐੱਸਐੱਲਐੱਮ ਲਈ)'],
+'Production summary (BOM based)':['उत्पादन सारांश (बीओएम आधारित)','ਉਤਪਾਦਨ ਸਾਰ (ਬੀਓਐੱਮ ਅਧਾਰਿਤ)'],'Stock item received (optional)':['प्राप्त स्टॉक मद (वैकल्पिक)','ਪ੍ਰਾਪਤ ਸਟਾਕ ਮੱਦ (ਚੋਣਵੀਂ)'],'Batch / lot / serial (optional)':['बैच / लॉट / सीरियल (वैकल्पिक)','ਬੈਚ / ਲਾਟ / ਸੀਰੀਅਲ (ਚੋਣਵਾਂ)'],
+'Credit in bank not in books (+)':['बैंक में जमा, बही में नहीं (+)','ਬੈਂਕ ਵਿੱਚ ਜਮ੍ਹਾਂ, ਬਹੀ ਵਿੱਚ ਨਹੀਂ (+)'],'Less: deposits not yet credited':['घटाएँ: जमा जो अभी खाते में नहीं आए','ਘਟਾਓ: ਜਮ੍ਹਾਂ ਜੋ ਅਜੇ ਖਾਤੇ ਵਿੱਚ ਨਹੀਂ ਆਏ'],
+'Stock item dispatched (optional)':['भेजा गया स्टॉक मद (वैकल्पिक)','ਭੇਜੀ ਸਟਾਕ ਮੱਦ (ਚੋਣਵੀਂ)'],'Less: Income tax paid / provided':['घटाएँ: आयकर चुकाया / प्रावधान','ਘਟਾਓ: ਆਮਦਨ ਕਰ ਅਦਾ / ਵਿਵਸਥਾ'],'Rent - land, building, furniture':['किराया - भूमि, भवन, फर्नीचर','ਕਿਰਾਇਆ - ਜ਼ਮੀਨ, ਇਮਾਰਤ, ਫਰਨੀਚਰ'],
+'Add: credits in bank not in books':['जोड़ें: बैंक में जमा, बही में नहीं','ਜੋੜੋ: ਬੈਂਕ ਵਿੱਚ ਜਮ੍ਹਾਂ, ਬਹੀ ਵਿੱਚ ਨਹੀਂ'],'Category (e.g. Plant & Machinery)':['श्रेणी (जैसे संयंत्र एवं मशीनरी)','ਸ਼੍ਰੇਣੀ (ਜਿਵੇਂ ਪਲਾਂਟ ਅਤੇ ਮਸ਼ੀਨਰੀ)'],
+'Less: debits in bank not in books':['घटाएँ: बैंक में नामे, बही में नहीं','ਘਟਾਓ: ਬੈਂਕ ਵਿੱਚ ਨਾਮੇ, ਬਹੀ ਵਿੱਚ ਨਹੀਂ'],'Add: cheques issued, not presented':['जोड़ें: जारी चेक, प्रस्तुत नहीं','ਜੋੜੋ: ਜਾਰੀ ਚੈੱਕ, ਪੇਸ਼ ਨਹੀਂ'],
+'Purchase of goods (above ₹50 lakh)':['माल की खरीद (₹50 लाख से अधिक)','ਮਾਲ ਦੀ ਖ਼ਰੀਦ (₹50 ਲੱਖ ਤੋਂ ਵੱਧ)'],'Increase / (decrease) in term loans':['सावधि ऋण में वृद्धि / (कमी)','ਮਿਆਦੀ ਕਰਜ਼ੇ ਵਿੱਚ ਵਾਧਾ / (ਕਮੀ)'],
+'Cheque issued, not yet presented (+)':['जारी चेक, अभी प्रस्तुत नहीं (+)','ਜਾਰੀ ਚੈੱਕ, ਅਜੇ ਪੇਸ਼ ਨਹੀਂ (+)'],'Deposit not yet credited by bank (−)':['जमा जो बैंक ने अभी जमा नहीं किया (−)','ਜਮ੍ਹਾਂ ਜੋ ਬੈਂਕ ਨੇ ਅਜੇ ਨਹੀਂ ਚੜ੍ਹਾਇਆ (−)'],
+'Increase in intangible / preliminary':['अमूर्त / प्रारंभिक व्यय में वृद्धि','ਅਮੂਰਤ / ਮੁਢਲੇ ਖ਼ਰਚੇ ਵਿੱਚ ਵਾਧਾ'],'Schedule 1 - Revenue from operations':['अनुसूची 1 - परिचालन से राजस्व','ਅਨੁਸੂਚੀ 1 - ਕਾਰੋਬਾਰ ਤੋਂ ਆਮਦਨ'],
+'Slow collections - chase receivables':['वसूली धीमी - देनदारों से तगादा करें','ਵਸੂਲੀ ਹੌਲੀ - ਦੇਣਦਾਰਾਂ ਤੋਂ ਉਗਰਾਹੀ ਕਰੋ'],'Tax rate for deferred-tax estimate %':['आस्थगित कर अनुमान हेतु कर दर %','ਮੁਲਤਵੀ ਕਰ ਅੰਦਾਜ਼ੇ ਲਈ ਕਰ ਦਰ %'],
+'CASH FLOW STATEMENT (Indirect method)':['नकदी प्रवाह विवरण (अप्रत्यक्ष विधि)','ਨਕਦ ਪ੍ਰਵਾਹ ਵਿਵਰਣ (ਅਸਿੱਧੀ ਵਿਧੀ)'],'Companies Act (SLM / WDV, residual %)':['कंपनी अधिनियम (एसएलएम / डब्ल्यूडीवी, अवशिष्ट %)','ਕੰਪਨੀ ਐਕਟ (ਐੱਸਐੱਲਐੱਮ / ਡਬਲਯੂਡੀਵੀ, ਬਕਾਇਆ %)'],
+'Schedule E - Fixed assets (net block)':['अनुसूची ङ - स्थायी संपत्ति (शुद्ध ब्लॉक)','ਅਨੁਸੂਚੀ ਙ - ਪੱਕੀ ਸੰਪਤੀ (ਸ਼ੁੱਧ ਬਲਾਕ)'],'Age-wise debtors: eligible (≤':['आयु-वार देनदार: पात्र (≤','ਉਮਰ-ਵਾਰ ਦੇਣਦਾਰ: ਯੋਗ (≤'],
+'Asset register — two depreciation laws':['संपत्ति रजिस्टर — दो मूल्यह्रास कानून','ਸੰਪਤੀ ਰਜਿਸਟਰ — ਦੋ ਘਸਾਈ ਕਾਨੂੰਨ'],'Closing cash & bank balance (computed)':['अंतिम नकद और बैंक शेष (गणना)','ਅੰਤਿਮ ਨਕਦ ਅਤੇ ਬੈਂਕ ਬਕਾਇਆ (ਗਣਨਾ)'],
+'(Increase) / decrease in sundry debtors':['(वृद्धि) / कमी - देनदारों में','(ਵਾਧਾ) / ਕਮੀ - ਦੇਣਦਾਰਾਂ ਵਿੱਚ'],'Debit / charge in bank not in books (−)':['बैंक में नामे / शुल्क, बही में नहीं (−)','ਬੈਂਕ ਵਿੱਚ ਨਾਮੇ / ਖ਼ਰਚਾ, ਬਹੀ ਵਿੱਚ ਨਹੀਂ (−)'],
+'Net worth (capital + reserves + profit)':['निवल मूल्य (पूँजी + संचय + लाभ)','ਕੁੱਲ ਮੁੱਲ (ਪੂੰਜੀ + ਰਾਖਵੇਂ + ਮੁਨਾਫ਼ਾ)'],'Schedule 3 - Cost of materials consumed':['अनुसूची 3 - खपत सामग्री की लागत','ਅਨੁਸੂਚੀ 3 - ਵਰਤੇ ਮਾਲ ਦੀ ਲਾਗਤ'],
+'GST summary — output vs input tax credit':['जीएसटी सारांश — आउटपुट बनाम इनपुट कर क्रेडिट','ਜੀਐੱਸਟੀ ਸਾਰ — ਆਊਟਪੁੱਟ ਬਨਾਮ ਇਨਪੁੱਟ ਕਰ ਕ੍ਰੈਡਿਟ'],'Increase / (decrease) in unsecured loans':['असुरक्षित ऋण में वृद्धि / (कमी)','ਗ਼ੈਰ-ਸੁਰੱਖਿਅਤ ਕਰਜ਼ੇ ਵਿੱਚ ਵਾਧਾ / (ਕਮੀ)'],
+'Add: Finance cost (shown under financing)':['जोड़ें: वित्त लागत (वित्तपोषण में दर्शित)','ਜੋੜੋ: ਵਿੱਤ ਲਾਗਤ (ਵਿੱਤ-ਪੋਸ਼ਣ ਵਿੱਚ ਦਰਸਾਈ)'],'Increase / (decrease) in cash credit / OD':['कैश क्रेडिट / ओडी में वृद्धि / (कमी)','ਕੈਸ਼ ਕ੍ਰੈਡਿਟ / ਓਡੀ ਵਿੱਚ ਵਾਧਾ / (ਕਮੀ)'],
+'Increase / (decrease) in sundry creditors':['लेनदारों में वृद्धि / (कमी)','ਲੈਣਦਾਰਾਂ ਵਿੱਚ ਵਾਧਾ / (ਕਮੀ)'],'Funds from operations (PAT + depreciation)':['परिचालन से निधि (शुद्ध लाभ + मूल्यह्रास)','ਕਾਰੋਬਾਰ ਤੋਂ ਫੰਡ (ਸ਼ੁੱਧ ਮੁਨਾਫ਼ਾ + ਘਸਾਈ)'],
+'Depreciation to be posted (Income-tax basis)':['दर्ज किया जाने वाला मूल्यह्रास (आयकर आधार)','ਦਰਜ ਕੀਤੀ ਜਾਣ ਵਾਲੀ ਘਸਾਈ (ਆਮਦਨ ਕਰ ਆਧਾਰ)'],'Schedule 4 - Direct / manufacturing expenses':['अनुसूची 4 - प्रत्यक्ष / विनिर्माण व्यय','ਅਨੁਸੂਚੀ 4 - ਸਿੱਧੇ / ਨਿਰਮਾਣ ਖ਼ਰਚੇ'],
+'Increase / (decrease) in duties & taxes (net)':['शुल्क एवं करों में वृद्धि / (कमी) (शुद्ध)','ਡਿਊਟੀ ਅਤੇ ਕਰਾਂ ਵਿੱਚ ਵਾਧਾ / (ਕਮੀ) (ਸ਼ੁੱਧ)'],'Schedule 6 - Finance cost, depreciation & tax':['अनुसूची 6 - वित्त लागत, मूल्यह्रास और कर','ਅਨੁਸੂਚੀ 6 - ਵਿੱਤ ਲਾਗਤ, ਘਸਾਈ ਅਤੇ ਕਰ'],
+'Schedule D - Current liabilities & provisions':['अनुसूची घ - चालू देयताएँ और प्रावधान','ਅਨੁਸੂਚੀ ਘ - ਚਾਲੂ ਦੇਣਦਾਰੀਆਂ ਅਤੇ ਵਿਵਸਥਾਵਾਂ'],'Operating profit before working-capital changes':['कार्यशील पूँजी परिवर्तन से पहले परिचालन लाभ','ਕਾਰਜਸ਼ੀਲ ਪੂੰਜੀ ਬਦਲਾਅ ਤੋਂ ਪਹਿਲਾਂ ਕਾਰੋਬਾਰੀ ਮੁਨਾਫ਼ਾ'],
+'Increase in capital & reserves (net of drawings)':['पूँजी एवं संचय में वृद्धि (आहरण घटाकर)','ਪੂੰਜੀ ਅਤੇ ਰਾਖਵਿਆਂ ਵਿੱਚ ਵਾਧਾ (ਨਿਕਾਸੀ ਘਟਾ ਕੇ)'],'Schedule C - Secured loans (term loans, CC / OD)':['अनुसूची ग - सुरक्षित ऋण (सावधि ऋण, सीसी / ओडी)','ਅਨੁਸੂਚੀ ਗ - ਸੁਰੱਖਿਅਤ ਕਰਜ਼ੇ (ਮਿਆਦੀ ਕਰਜ਼ੇ, ਸੀਸੀ / ਓਡੀ)'],
+'Liquidity tight - improve working-capital funding':['नकदी तंग - कार्यशील पूँजी वित्त सुधारें','ਨਕਦੀ ਤੰਗ - ਕਾਰਜਸ਼ੀਲ ਪੂੰਜੀ ਫੰਡਿੰਗ ਸੁਧਾਰੋ'],'Increase in investments & other non-current assets':['निवेश एवं अन्य अचल संपत्तियों में वृद्धि','ਨਿਵੇਸ਼ ਅਤੇ ਹੋਰ ਗ਼ੈਰ-ਚਾਲੂ ਸੰਪਤੀਆਂ ਵਿੱਚ ਵਾਧਾ'],
+'Increase / (decrease) in other current liabilities':['अन्य चालू देयताओं में वृद्धि / (कमी)','ਹੋਰ ਚਾਲੂ ਦੇਣਦਾਰੀਆਂ ਵਿੱਚ ਵਾਧਾ / (ਕਮੀ)'],'Schedule H - Debtors, cash & other current assets':['अनुसूची ज - देनदार, नकद एवं अन्य चालू संपत्तियाँ','ਅਨੁਸੂਚੀ ਜ - ਦੇਣਦਾਰ, ਨਕਦ ਅਤੇ ਹੋਰ ਚਾਲੂ ਸੰਪਤੀਆਂ'],
+'On — vouchers stay Pending until a checker approves':['चालू — चेकर के अनुमोदन तक वाउचर लंबित रहेंगे','ਚਾਲੂ — ਚੈਕਰ ਦੀ ਮਨਜ਼ੂਰੀ ਤੱਕ ਵਾਊਚਰ ਬਕਾਇਆ ਰਹਿਣਗੇ'],'Schedule 5 - Employee, administrative & selling expenses':['अनुसूची 5 - कर्मचारी, प्रशासनिक एवं विक्रय व्यय','ਅਨੁਸੂਚੀ 5 - ਕਰਮਚਾਰੀ, ਪ੍ਰਸ਼ਾਸਨਿਕ ਅਤੇ ਵਿਕਰੀ ਖ਼ਰਚੇ'],
+'TDS compliance — sections, thresholds and deposit status':['टीडीएस अनुपालन — धाराएँ, सीमाएँ और जमा स्थिति','ਟੀਡੀਐੱਸ ਪਾਲਣਾ — ਧਾਰਾਵਾਂ, ਸੀਮਾਵਾਂ ਅਤੇ ਜਮ੍ਹਾਂ ਸਥਿਤੀ'],'FIXED ASSET SCHEDULE — Companies Act (book) vs Income Tax':['स्थायी संपत्ति अनुसूची — कंपनी अधिनियम (बही) बनाम आयकर','ਪੱਕੀ ਸੰਪਤੀ ਅਨੁਸੂਚੀ — ਕੰਪਨੀ ਐਕਟ (ਬਹੀ) ਬਨਾਮ ਆਮਦਨ ਕਰ'],
+'Schedule F - Investments, intangibles & other non-current':['अनुसूची च - निवेश, अमूर्त एवं अन्य अचल','ਅਨੁਸੂਚੀ ਚ - ਨਿਵੇਸ਼, ਅਮੂਰਤ ਅਤੇ ਹੋਰ ਗ਼ੈਰ-ਚਾਲੂ'],'Purchase of fixed assets (net block movement + depreciation)':['स्थायी संपत्ति की खरीद (शुद्ध ब्लॉक परिवर्तन + मूल्यह्रास)','ਪੱਕੀ ਸੰਪਤੀ ਦੀ ਖ਼ਰੀਦ (ਸ਼ੁੱਧ ਬਲਾਕ ਬਦਲਾਅ + ਘਸਾਈ)'],
+'Increase / (decrease) in capital & reserves (net of drawings)':['पूँजी एवं संचय में वृद्धि / (कमी) (आहरण घटाकर)','ਪੂੰਜੀ ਅਤੇ ਰਾਖਵਿਆਂ ਵਿੱਚ ਵਾਧਾ / (ਕਮੀ) (ਨਿਕਾਸੀ ਘਟਾ ਕੇ)'],'(Increase) / decrease in investments & other non-current assets':['(वृद्धि) / कमी - निवेश एवं अन्य अचल संपत्तियों में','(ਵਾਧਾ) / ਕਮੀ - ਨਿਵੇਸ਼ ਅਤੇ ਹੋਰ ਗ਼ੈਰ-ਚਾਲੂ ਸੰਪਤੀਆਂ ਵਿੱਚ'],
+'(Increase) / decrease in loans, advances & other current assets':['(वृद्धि) / कमी - ऋण, अग्रिम एवं अन्य चालू संपत्तियों में','(ਵਾਧਾ) / ਕਮੀ - ਕਰਜ਼ੇ, ਪੇਸ਼ਗੀ ਅਤੇ ਹੋਰ ਚਾਲੂ ਸੰਪਤੀਆਂ ਵਿੱਚ'],
+'2b. Controls — depreciation law, approvals, branches & cost centres':['2ख. नियंत्रण — मूल्यह्रास कानून, अनुमोदन, शाखाएँ और लागत केंद्र','2ਅ. ਨਿਯੰਤਰਣ — ਘਸਾਈ ਕਾਨੂੰਨ, ਮਨਜ਼ੂਰੀਆਂ, ਸ਼ਾਖਾਵਾਂ ਅਤੇ ਲਾਗਤ ਕੇਂਦਰ'],
+'Closing cash per books':['बही के अनुसार अंतिम नकद','ਬਹੀ ਅਨੁਸਾਰ ਅੰਤਿਮ ਨਕਦ'],'RECONCILED ✔':['समाधान हो गया ✔','ਮਿਲਾਨ ਹੋ ਗਿਆ ✔'],'MIS RATIO DASHBOARD — with benchmarks & remarks':['एमआईएस अनुपात डैशबोर्ड — मानक और टिप्पणियों सहित','ਐੱਮਆਈਐੱਸ ਅਨੁਪਾਤ ਡੈਸ਼ਬੋਰਡ — ਮਾਪਦੰਡ ਅਤੇ ਟਿੱਪਣੀਆਂ ਸਮੇਤ'],
+'FUNDS FLOW STATEMENT':['निधि प्रवाह विवरण','ਫੰਡ ਪ੍ਰਵਾਹ ਵਿਵਰਣ'],'SCHEDULES TO THE FINANCIAL STATEMENTS':['वित्तीय विवरणों की अनुसूचियाँ','ਵਿੱਤੀ ਵਿਵਰਣਾਂ ਦੀਆਂ ਅਨੁਸੂਚੀਆਂ'],'MANUFACTURING INVENTORY REPORT':['विनिर्माण इन्वेंटरी रिपोर्ट','ਨਿਰਮਾਣ ਇਨਵੈਂਟਰੀ ਰਿਪੋਰਟ'],'BRANCH / COST-CENTRE PROFITABILITY':['शाखा / लागत-केंद्र लाभप्रदता','ਸ਼ਾਖਾ / ਲਾਗਤ-ਕੇਂਦਰ ਮੁਨਾਫ਼ਾਯੋਗਤਾ'],
+'Schedule A - Share Capital & Reserves & Surplus':['अनुसूची क - शेयर पूँजी एवं संचय व अधिशेष','ਅਨੁਸੂਚੀ ੳ - ਸ਼ੇਅਰ ਪੂੰਜੀ ਅਤੇ ਰਾਖਵੇਂ ਤੇ ਵਾਧੂ'],'Schedule 2 - Other income':['अनुसूची 2 - अन्य आय','ਅਨੁਸੂਚੀ 2 - ਹੋਰ ਆਮਦਨ'],
+'Long-term sources':['दीर्घकालीन स्रोत','ਲੰਮੇ ਸਮੇਂ ਦੇ ਸਰੋਤ'],'Net long-term surplus / (deficit)':['शुद्ध दीर्घकालीन अधिशेष / (घाटा)','ਸ਼ੁੱਧ ਲੰਮੇ ਸਮੇਂ ਦਾ ਵਾਧੂ / (ਘਾਟਾ)'],'Production summary':['उत्पादन सारांश','ਉਤਪਾਦਨ ਸਾਰ'],
+'Add asset':['संपत्ति जोड़ें','ਸੰਪਤੀ ਜੋੜੋ'],'Add item':['मद जोड़ें','ਮੱਦ ਜੋੜੋ'],'GST / TDS / BRS':['जीएसटी / टीडीएस / बीआरएस','ਜੀਐੱਸਟੀ / ਟੀਡੀਐੱਸ / ਬੀਆਰਐੱਸ'],'GST':['जीएसटी','ਜੀਐੱਸਟੀ'],'TDS':['टीडीएस','ਟੀਡੀਐੱਸ'],
+'Month-wise':['माहवार','ਮਹੀਨਾਵਾਰ'],'Opening':['प्रारंभिक','ਸ਼ੁਰੂਆਤੀ'],'Category':['श्रेणी','ਸ਼੍ਰੇਣੀ'],'Additions':['वृद्धियाँ','ਵਾਧੇ'],'Total':['जोड़','ਕੁੱਲ'],'Rate %':['दर %','ਦਰ %'],'Opening gross cost':['प्रारंभिक सकल लागत','ਸ਼ੁਰੂਆਤੀ ਕੁੱਲ ਲਾਗਤ'],
+'Opening WDV':['प्रारंभिक डब्ल्यूडीवी','ਸ਼ੁਰੂਆਤੀ ਡਬਲਯੂਡੀਵੀ'],'Used from':['उपयोग शुरू','ਵਰਤੋਂ ਸ਼ੁਰੂ'],'Ledger':['खाता','ਖਾਤਾ'],'Asset':['संपत्ति','ਸੰਪਤੀ'],'Stock ledger':['स्टॉक खाता','ਸਟਾਕ ਖਾਤਾ'],
+'Mark each Sales / Purchase voucher as Intra-state or Inter-state when posting (default intra).':['हर बिक्री / खरीद वाउचर पर दर्ज करते समय अंतर्राज्यीय या अंतर-राज्य चुनें (डिफ़ॉल्ट: राज्य के भीतर)।','ਹਰ ਵਿਕਰੀ / ਖ਼ਰੀਦ ਵਾਊਚਰ ਦਰਜ ਕਰਦੇ ਸਮੇਂ ਰਾਜ ਦੇ ਅੰਦਰ ਜਾਂ ਅੰਤਰ-ਰਾਜੀ ਚੁਣੋ (ਮੂਲ: ਰਾਜ ਦੇ ਅੰਦਰ)।'],
+'This is a working summary for your CA — file returns on the GST portal.':['यह आपके सीए के लिए कार्य-सारांश है — रिटर्न जीएसटी पोर्टल पर भरें।','ਇਹ ਤੁਹਾਡੇ ਸੀਏ ਲਈ ਕੰਮ-ਸਾਰ ਹੈ — ਰਿਟਰਨ ਜੀਐੱਸਟੀ ਪੋਰਟਲ ’ਤੇ ਭਰੋ।'],
+'Rates and thresholds are editable — confirm the current figures with your CA (they change with each Finance Act).':['दरें और सीमाएँ बदली जा सकती हैं — वर्तमान आँकड़े अपने सीए से पक्के करें (हर वित्त अधिनियम में बदलते हैं)।','ਦਰਾਂ ਅਤੇ ਸੀਮਾਵਾਂ ਬਦਲੀਆਂ ਜਾ ਸਕਦੀਆਂ ਹਨ — ਮੌਜੂਦਾ ਅੰਕੜੇ ਆਪਣੇ ਸੀਏ ਤੋਂ ਪੱਕੇ ਕਰੋ (ਹਰ ਵਿੱਤ ਐਕਟ ਨਾਲ ਬਦਲਦੇ ਹਨ)।'],
+'Deposit TDS by the 7th of the following month.':['टीडीएस अगले माह की 7 तारीख तक जमा करें।','ਟੀਡੀਐੱਸ ਅਗਲੇ ਮਹੀਨੇ ਦੀ 7 ਤਰੀਕ ਤੱਕ ਜਮ੍ਹਾਂ ਕਰੋ।'],
+'Pending vouchers do not enter the books, stock or reports until approved.':['लंबित वाउचर स्वीकृत होने तक बही, स्टॉक या रिपोर्ट में शामिल नहीं होते।','ਬਕਾਇਆ ਵਾਊਚਰ ਮਨਜ਼ੂਰ ਹੋਣ ਤੱਕ ਬਹੀ, ਸਟਾਕ ਜਾਂ ਰਿਪੋਰਟਾਂ ਵਿੱਚ ਸ਼ਾਮਲ ਨਹੀਂ ਹੁੰਦੇ।'],
+'Every voucher records who created it and when.':['हर वाउचर में दर्ज होता है कि किसने और कब बनाया।','ਹਰ ਵਾਊਚਰ ਵਿੱਚ ਦਰਜ ਹੁੰਦਾ ਹੈ ਕਿ ਕਿਸ ਨੇ ਅਤੇ ਕਦੋਂ ਬਣਾਇਆ।'],
+'Receivables older than the cover period are excluded from drawing power.':['कवर अवधि से पुराने देनदार ड्राइंग पावर में शामिल नहीं होते।','ਕਵਰ ਮਿਆਦ ਤੋਂ ਪੁਰਾਣੇ ਦੇਣਦਾਰ ਡਰਾਇੰਗ ਪਾਵਰ ਵਿੱਚ ਸ਼ਾਮਲ ਨਹੀਂ ਹੁੰਦੇ।'],
+'Benchmarks are general bank norms; your bank may use different cut-offs.':['मानक सामान्य बैंक मानदंड हैं; आपका बैंक अलग सीमाएँ रख सकता है।','ਮਾਪਦੰਡ ਆਮ ਬੈਂਕ ਨਿਯਮ ਹਨ; ਤੁਹਾਡਾ ਬੈਂਕ ਵੱਖਰੀਆਂ ਹੱਦਾਂ ਵਰਤ ਸਕਦਾ ਹੈ।'],
+'Choose which basis is posted in Setup → Controls.':['सेटअप → नियंत्रण में चुनें कि कौन-सा आधार दर्ज होगा।','ਸੈੱਟਅੱਪ → ਨਿਯੰਤਰਣ ਵਿੱਚ ਚੁਣੋ ਕਿ ਕਿਹੜਾ ਆਧਾਰ ਦਰਜ ਹੋਵੇਗਾ।'],
+'Income-tax: additions used under 180 days get half-rate.':['आयकर: 180 दिन से कम उपयोग वाली वृद्धियों पर आधी दर।','ਆਮਦਨ ਕਰ: 180 ਦਿਨਾਂ ਤੋਂ ਘੱਟ ਵਰਤੋਂ ਵਾਲੇ ਵਾਧਿਆਂ ’ਤੇ ਅੱਧੀ ਦਰ।'],
+'Companies Act: additions are pro-rated by days, SLM keeps a residual value (default 5%), and depreciation never takes an asset below its residual value.':['कंपनी अधिनियम: वृद्धियाँ दिनों के अनुपात में, एसएलएम में अवशिष्ट मूल्य (डिफ़ॉल्ट 5%) रहता है, और मूल्यह्रास संपत्ति को अवशिष्ट मूल्य से नीचे नहीं ले जाता।','ਕੰਪਨੀ ਐਕਟ: ਵਾਧੇ ਦਿਨਾਂ ਦੇ ਅਨੁਪਾਤ ਵਿੱਚ, ਐੱਸਐੱਲਐੱਮ ਵਿੱਚ ਬਕਾਇਆ ਮੁੱਲ (ਮੂਲ 5%) ਰਹਿੰਦਾ ਹੈ, ਅਤੇ ਘਸਾਈ ਸੰਪਤੀ ਨੂੰ ਬਕਾਇਆ ਮੁੱਲ ਤੋਂ ਹੇਠਾਂ ਨਹੀਂ ਲੈ ਜਾਂਦੀ।'],
+'The two differ by a timing difference':['दोनों में समय-अंतर रहता है','ਦੋਵਾਂ ਵਿੱਚ ਸਮੇਂ ਦਾ ਅੰਤਰ ਰਹਿੰਦਾ ਹੈ'],'disposals are not computed.':['बिक्री/निपटान की गणना नहीं होती।','ਵਿਕਰੀ/ਨਿਪਟਾਰੇ ਦੀ ਗਣਨਾ ਨਹੀਂ ਹੁੰਦੀ।'],
+'Indicative deferred tax on the timing difference at':['समय-अंतर पर सांकेतिक आस्थगित कर, दर','ਸਮੇਂ ਦੇ ਅੰਤਰ ’ਤੇ ਸੰਕੇਤਕ ਮੁਲਤਵੀ ਕਰ, ਦਰ'],
+'— a deficit means long-term needs were met from working-capital funds.':['— घाटे का अर्थ है दीर्घकालीन ज़रूरतें कार्यशील पूँजी से पूरी हुईं।','— ਘਾਟੇ ਦਾ ਮਤਲਬ ਹੈ ਲੰਮੇ ਸਮੇਂ ਦੀਆਂ ਲੋੜਾਂ ਕਾਰਜਸ਼ੀਲ ਪੂੰਜੀ ਤੋਂ ਪੂਰੀਆਂ ਹੋਈਆਂ।'],
+'Net long-term surplus / (deficit):':['शुद्ध दीर्घकालीन अधिशेष / (घाटा):','ਸ਼ੁੱਧ ਲੰਮੇ ਸਮੇਂ ਦਾ ਵਾਧੂ / (ਘਾਟਾ):'],'Surplus − change in NWC':['अधिशेष − कार्यशील पूँजी में परिवर्तन','ਵਾਧੂ − ਕਾਰਜਸ਼ੀਲ ਪੂੰਜੀ ਵਿੱਚ ਬਦਲਾਅ'],
+'Difference':['अंतर','ਅੰਤਰ'],'Break-even sales':['सम-विच्छेद बिक्री','ਬਰੇਕ-ਈਵਨ ਵਿਕਰੀ'],'Margin of safety':['सुरक्षा मार्जिन','ਸੁਰੱਖਿਆ ਮਾਰਜਿਨ'],'No reconciling items':['कोई समाधान-मद नहीं','ਕੋਈ ਮਿਲਾਨ-ਮੱਦ ਨਹੀਂ'],
+'Bank DP':['बैंक ड्राइंग पावर','ਬੈਂਕ ਡਰਾਇੰਗ ਪਾਵਰ'],'Reports':['रिपोर्ट','ਰਿਪੋਰਟਾਂ'],'Tag vouchers with a branch / cost centre (define them in Setup → Controls)':['वाउचर पर शाखा / लागत केंद्र चुनें (सेटअप → नियंत्रण में परिभाषित करें)','ਵਾਊਚਰ ’ਤੇ ਸ਼ਾਖਾ / ਲਾਗਤ ਕੇਂਦਰ ਚੁਣੋ (ਸੈੱਟਅੱਪ → ਨਿਯੰਤਰਣ ਵਿੱਚ ਪਰਿਭਾਸ਼ਿਤ ਕਰੋ)'],
+'Type a question such as: total sales, profit, who owes me most, stock value, GST payable, drawing power, current ratio.':['कोई प्रश्न लिखें, जैसे: कुल बिक्री, लाभ, मुझे सबसे अधिक किसे देना है, स्टॉक मूल्य, जीएसटी देय, ड्राइंग पावर, चालू अनुपात।','ਕੋਈ ਸਵਾਲ ਲਿਖੋ, ਜਿਵੇਂ: ਕੁੱਲ ਵਿਕਰੀ, ਮੁਨਾਫ਼ਾ, ਮੈਨੂੰ ਸਭ ਤੋਂ ਵੱਧ ਕਿਸ ਨੇ ਦੇਣਾ ਹੈ, ਸਟਾਕ ਮੁੱਲ, ਜੀਐੱਸਟੀ ਦੇਣਯੋਗ, ਡਰਾਇੰਗ ਪਾਵਰ, ਚਾਲੂ ਅਨੁਪਾਤ।'],
+'e.g. who owes me most? GST payable? stock value?':['जैसे: मुझे सबसे अधिक कौन देगा? जीएसटी देय? स्टॉक मूल्य?','ਜਿਵੇਂ: ਮੈਨੂੰ ਸਭ ਤੋਂ ਵੱਧ ਕਿਸ ਨੇ ਦੇਣਾ ਹੈ? ਜੀਐੱਸਟੀ ਦੇਣਯੋਗ? ਸਟਾਕ ਮੁੱਲ?'],
+'voucher(s) are':['वाउचर','ਵਾਊਚਰ'],'Pending approval':['अनुमोदन लंबित','ਮਨਜ਼ੂਰੀ ਬਕਾਇਆ'],'open Vouchers to approve.':['अनुमोदन के लिए वाउचर खोलें।','ਮਨਜ਼ੂਰੀ ਲਈ ਵਾਊਚਰ ਖੋਲ੍ਹੋ।'],
+'Maker and checker must be different people':['निर्माता और जाँचकर्ता अलग व्यक्ति होने चाहिए','ਮੇਕਰ ਅਤੇ ਚੈਕਰ ਵੱਖ-ਵੱਖ ਵਿਅਕਤੀ ਹੋਣੇ ਚਾਹੀਦੇ ਹਨ'],'Enter amount':['राशि दर्ज करें','ਰਕਮ ਦਰਜ ਕਰੋ'],'Approved ':['स्वीकृत ','ਮਨਜ਼ੂਰ '],
+'Qty in':['आवक मात्रा','ਆਮਦ ਮਾਤਰਾ'],'Qty out':['जावक मात्रा','ਜਾਵਕ ਮਾਤਰਾ'],'Off — vouchers post directly':['बंद — वाउचर सीधे दर्ज होते हैं','ਬੰਦ — ਵਾਊਚਰ ਸਿੱਧੇ ਦਰਜ ਹੁੰਦੇ ਹਨ'],
+'Purchase of the asset is booked through a Payment / Journal voucher to the fixed-asset ledger':['संपत्ति की खरीद भुगतान / जर्नल वाउचर से स्थायी संपत्ति खाते में दर्ज करें','ਸੰਪਤੀ ਦੀ ਖ਼ਰੀਦ ਭੁਗਤਾਨ / ਜਰਨਲ ਵਾਊਚਰ ਰਾਹੀਂ ਪੱਕੀ ਸੰਪਤੀ ਖਾਤੇ ਵਿੱਚ ਦਰਜ ਕਰੋ'],
+'(see Reports → Dep. Schedule:':['(देखें रिपोर्ट → मूल्यह्रास अनुसूची:','(ਵੇਖੋ ਰਿਪੋਰਟਾਂ → ਘਸਾਈ ਅਨੁਸੂਚੀ:'],'Voucher prefixes and next numbers are set above.':['वाउचर उपसर्ग और अगले क्रमांक ऊपर तय होते हैं।','ਵਾਊਚਰ ਅਗੇਤਰ ਅਤੇ ਅਗਲੇ ਨੰਬਰ ਉੱਪਰ ਤੈਅ ਹੁੰਦੇ ਹਨ।'],
+'days)':['दिन)','ਦਿਨ)'],'(liability — IT depreciation higher)':['(देयता — आयकर मूल्यह्रास अधिक)','(ਦੇਣਦਾਰੀ — ਆਮਦਨ ਕਰ ਘਸਾਈ ਵੱਧ)'],'(asset)':['(संपत्ति)','(ਸੰਪਤੀ)'],'Depreciation posted to books uses the':['बही में दर्ज मूल्यह्रास इस आधार पर है:','ਬਹੀ ਵਿੱਚ ਦਰਜ ਘਸਾਈ ਇਸ ਆਧਾਰ ’ਤੇ ਹੈ:'],
+'basis (Setup → Controls).':['आधार (सेटअप → नियंत्रण)।','ਆਧਾਰ (ਸੈੱਟਅੱਪ → ਨਿਯੰਤਰਣ)।'],'Companies Act / book':['कंपनी अधिनियम / बही','ਕੰਪਨੀ ਐਕਟ / ਬਹੀ'],'RM+Stores':['कच्चा माल + भंडार','ਕੱਚਾ ਮਾਲ + ਭੰਡਾਰ'],'ineligible (>':['अपात्र (>','ਅਯੋਗ (>'],
+'NET INCREASE / (DECREASE) IN CASH (A+B+C)':['नकद में शुद्ध वृद्धि / (कमी) (क+ख+ग)','ਨਕਦ ਵਿੱਚ ਸ਼ੁੱਧ ਵਾਧਾ / (ਕਮੀ) (ੳ+ਅ+ੲ)'],'A. NET CASH FROM OPERATING ACTIVITIES':['क. परिचालन गतिविधियों से शुद्ध नकद','ੳ. ਸੰਚਾਲਨ ਗਤੀਵਿਧੀਆਂ ਤੋਂ ਸ਼ੁੱਧ ਨਕਦ'],'B. NET CASH FROM INVESTING ACTIVITIES':['ख. निवेश गतिविधियों से शुद्ध नकद','ਅ. ਨਿਵੇਸ਼ ਗਤੀਵਿਧੀਆਂ ਤੋਂ ਸ਼ੁੱਧ ਨਕਦ'],'C. NET CASH FROM FINANCING ACTIVITIES':['ग. वित्तपोषण गतिविधियों से शुद्ध नकद','ੲ. ਵਿੱਤ-ਪੋਸ਼ਣ ਗਤੀਵਿਧੀਆਂ ਤੋਂ ਸ਼ੁੱਧ ਨਕਦ'],
+'Unit of measure':['इकाई','ਇਕਾਈ'],'Plant':['संयंत्र','ਪਲਾਂਟ'],'Fabrication':['फैब्रिकेशन','ਫੈਬਰੀਕੇਸ਼ਨ'],'Packing':['पैकिंग','ਪੈਕਿੰਗ'],'Administration':['प्रशासन','ਪ੍ਰਸ਼ਾਸਨ'],'Delhi Sales Office':['दिल्ली बिक्री कार्यालय','ਦਿੱਲੀ ਵਿਕਰੀ ਦਫ਼ਤਰ'],'Ambala Plant':['अंबाला संयंत्र','ਅੰਬਾਲਾ ਪਲਾਂਟ'],
+'Sale value ₹':['बिक्री मूल्य ₹','ਵਿਕਰੀ ਮੁੱਲ ₹'],'Sale date':['बिक्री तिथि','ਵਿਕਰੀ ਤਾਰੀਖ਼'],'Gain / (loss) ₹':['लाभ / (हानि) ₹','ਲਾਭ / (ਘਾਟਾ) ₹'],'Post disposal voucher(s)':['निपटान वाउचर दर्ज करें','ਨਿਪਟਾਰਾ ਵਾਊਚਰ ਦਰਜ ਕਰੋ'],
+'To record a sale, enter the sale value and date, post depreciation first, then tap':['बिक्री दर्ज करने के लिए बिक्री मूल्य और तिथि लिखें, पहले मूल्यह्रास दर्ज करें, फिर दबाएँ','ਵਿਕਰੀ ਦਰਜ ਕਰਨ ਲਈ ਵਿਕਰੀ ਮੁੱਲ ਅਤੇ ਤਾਰੀਖ਼ ਲਿਖੋ, ਪਹਿਲਾਂ ਘਸਾਈ ਦਰਜ ਕਰੋ, ਫਿਰ ਦਬਾਓ'],
+'the written-down value leaves the fixed-asset ledger, sale money goes to your bank ledger and the gain or loss is booked.':['घटा हुआ मूल्य स्थायी संपत्ति खाते से हटता है, बिक्री की रकम बैंक खाते में जाती है और लाभ या हानि दर्ज होती है।','ਘਟਿਆ ਮੁੱਲ ਪੱਕੀ ਸੰਪਤੀ ਖਾਤੇ ਵਿੱਚੋਂ ਹਟਦਾ ਹੈ, ਵਿਕਰੀ ਦੀ ਰਕਮ ਬੈਂਕ ਖਾਤੇ ਵਿੱਚ ਜਾਂਦੀ ਹੈ ਅਤੇ ਲਾਭ ਜਾਂ ਘਾਟਾ ਦਰਜ ਹੁੰਦਾ ਹੈ।'],
+'Enter sale value and date on an asset first':['पहले किसी संपत्ति पर बिक्री मूल्य और तिथि लिखें','ਪਹਿਲਾਂ ਕਿਸੇ ਸੰਪਤੀ ’ਤੇ ਵਿਕਰੀ ਮੁੱਲ ਅਤੇ ਤਾਰੀਖ਼ ਲਿਖੋ']
+});
+
 /* ===== MSME Books: Hindi & Punjabi help packs (guide, tour, suggestions, Ask-Help knowledge) ===== */
 (function(){
 const P={};
@@ -890,7 +1301,7 @@ I18N.PACK=P;
 window.HELP_CFG={
  key:'msmebooks',name:'MSME Books & Bank Pack',version:APP_VERSION,date:APP_DATE,versionUrl:'msme-books-version.json',
  byline:'Developed by Anil Sharma, Former General Manager, Central Bank of India.',email:'anilrajhor@gmail.com',
- changelog:[{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ changelog:[{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
  getTab:()=>tab,goTab:t=>{tab=t;render()},
  guide:{
  dash:{title:'Dashboard — your business at a glance',intro:'This is the home screen. It shows the main figures from your books. <b>Demo data is loaded</b> so you can explore safely; erase it when you are ready to enter your own business.',
@@ -969,6 +1380,20 @@ window.HELP_CFG={
  {t:'Who made this',k:['developer','author','contact','who','created','made'],a:'Developed by Anil Sharma, Former General Manager, Central Bank of India. Contact: anilrajhor@gmail.com.'}
  ]
 };
+/* ===== v1.2 help additions (en / hi / pa) ===== */
+(function(){
+const D={"en": {"guide": {"comp": {"title": "GST / TDS / BRS — compliance hub", "intro": "Three working statements for you and your CA: GST output against input credit, TDS sections with thresholds, and the bank reconciliation. They are working summaries — file returns on the official portals.", "fields": [["GST summary", "Output GST on sales, input tax credit on purchases and the net payable, month by month. Mark each sale or purchase as Intra-state or Inter-state while posting to get the CGST / SGST / IGST split.", ""], ["TDS table", "Enter the amount paid or credited per section. The app compares it with the threshold, shows the tax you should deduct, what you actually deducted, deposited and the shortfall.", "194C: ₹ 1,80,000 paid"], ["Bank reconciliation", "Pick the bank ledger, type the balance from your passbook, then add cheques issued but not presented, deposits not yet credited, and bank entries missing in your books. The difference must be zero.", ""]], "tips": ["Do the bank reconciliation at every month end.", "Rates and thresholds change with each Finance Act — confirm with your CA."]}}, "extra_fields": {"stock": [["Valuation", "Weighted average or FIFO, chosen per item. FIFO uses the oldest purchase rate first.", ""], ["Batch / lot / serial", "Switch on for items that need batch tracking, then type the batch and expiry while posting a purchase or sale. The batch-wise table shows what is left.", ""], ["Stock ledger", "Pick an item to see every receipt and issue with running quantity and value.", ""], ["Stores & Spares", "A separate category for consumables and spare parts. It is financed together with raw material.", ""]], "assets": [["IT rate %", "Income-tax block rate (WDV). Additions used under 180 days get half the rate.", "15"], ["Book method / rate / residual", "Companies Act depreciation: WDV or SLM, with a residual value (default 5%). Additions are pro-rated by days.", ""], ["Gross cost", "Original cost, needed only for SLM.", ""], ["Dep. Schedule", "Reports → Dep. Schedule shows both laws side by side with the timing difference and indicative deferred tax.", ""]], "setup": [["Depreciation posted on", "Choose whether the year-end depreciation voucher uses Income-tax or Companies Act figures.", ""], ["Maker-checker", "When On, every new voucher stays Pending until another person approves it. Pending vouchers stay out of the books.", ""], ["Branches / cost centres", "Type names separated by commas; they then appear on every voucher and in Reports → Branch / Cost centre.", ""]], "reports": [["Cash Flow / Funds Flow", "Indirect cash-flow statement that reconciles to your closing cash, and a funds-flow statement of long-term sources and uses.", ""], ["Schedules", "Sch 1–6 for the profit and loss account and Sch A–H for the balance sheet, built from your ledgers.", ""], ["MIS Dashboard", "Ratios with a bank benchmark, a Good / Watch status and a remark.", ""], ["Mfg Inventory", "Opening and closing stock by category, and production cost per unit.", ""]]}, "kb": [{"t": "Cash flow statement", "k": ["cash flow", "cashflow", "indirect", "operating activities", "investing", "financing"], "a": "Reports → <b>Cash Flow</b> starts from profit before tax, adds depreciation and interest, adjusts debtors, stock, advances, creditors and duties, then shows investing and financing flows. It must reconcile to your closing cash and says so in green."}, {"t": "Funds flow statement", "k": ["funds flow", "fund flow", "sources and applications", "long term"], "a": "Reports → <b>Funds Flow</b> lists long-term sources (profit plus depreciation, capital, loans) against long-term applications (assets bought). A deficit means working capital was used for long-term needs."}, {"t": "GST output and input", "k": ["gst", "cgst", "sgst", "igst", "itc", "input credit", "gstr"], "a": "Open <b>GST / TDS / BRS → GST</b>. Output tax comes from sales vouchers, input credit from purchases. Choose Intra-state or Inter-state on each voucher for the CGST / SGST / IGST split. The month table follows the GSTR-3B layout."}, {"t": "TDS sections", "k": ["tds", "194c", "194j", "194i", "194q", "194h", "deduct", "threshold"], "a": "Open <b>GST / TDS / BRS → TDS</b>. Enter amount paid per section; the app applies the threshold and rate and shows the tax to deduct, deducted, deposited and any shortfall. Edit rates and thresholds if the law changes."}, {"t": "Bank reconciliation", "k": ["brs", "reconciliation", "passbook", "cheque not presented", "uncleared", "reconcile"], "a": "Open <b>GST / TDS / BRS → Bank Reconciliation</b>. Pick the bank ledger, enter the passbook balance and add the reconciling items. Reconciled balance = books + cheques issued − deposits not credited + bank credits − bank debits. The difference should be zero."}, {"t": "Depreciation: Companies Act vs Income Tax", "k": ["depreciation", "slm", "wdv", "residual", "companies act", "block", "timing", "deferred tax"], "a": "On the Assets tab each asset carries an Income-tax rate and a Companies Act method, rate and residual value. Reports → <b>Dep. Schedule</b> shows both laws and the timing difference. Pick the posted basis in Setup → Controls."}, {"t": "FIFO and batch tracking", "k": ["fifo", "batch", "lot", "serial", "expiry", "valuation"], "a": "On the Stock tab choose Weighted average or FIFO per item and switch on batch tracking if needed. Type the batch and expiry when you post a purchase or sale. The Stock ledger and the batch-wise table show the movement."}, {"t": "Maker-checker approval", "k": ["maker", "checker", "approve", "approval", "pending", "authorise"], "a": "Setup → Controls → Maker-checker On. New vouchers stay Pending and out of the books until another person taps <b>Approve</b> in the day book."}, {"t": "Branches and cost centres", "k": ["branch", "cost centre", "cost center", "profitability"], "a": "Add branch and cost-centre names in Setup → Controls. Choose them on each voucher; Reports → Branch / Cost centre then shows income, expense and net for each."}, {"t": "MIS dashboard and schedules", "k": ["mis", "benchmark", "schedule", "ratio dashboard", "overhead", "break even"], "a": "Reports → <b>MIS Dashboard</b> shows ratios against bank benchmarks with a remark. Reports → <b>Schedules</b> gives Sch 1–6 and Sch A–H. Reports → <b>Mfg Inventory</b> gives category-wise stock and production cost."}, {"t": "Smart Query", "k": ["smart query", "ask my books", "who owes", "query"], "a": "On the Dashboard type a question such as <i>who owes me most</i>, <i>GST payable</i> or <i>stock value</i>. It answers from your live books."}], "tour": [{"tab": "comp", "title": "New — GST, TDS and bank reconciliation", "text": "This tab brings your GST output against input credit, TDS by section and the bank reconciliation statement together. Use it every month end before your CA asks."}, {"tab": "reports", "title": "New — Cash flow, funds flow and schedules", "text": "Reports now include a cash-flow statement that reconciles to your cash, a funds-flow statement, schedules for the profit and loss account and balance sheet, a depreciation schedule under both laws, MIS ratios and a manufacturing inventory report. All of them travel to your banker in the Bank Pack."}], "suggest": ["How do I do bank reconciliation?", "What is the cash flow statement?", "How is GST payable calculated?"]}, "hi": {"guide": {"comp": {"title": "जीएसटी / टीडीएस / बीआरएस — अनुपालन केंद्र", "intro": "आपके और आपके सीए के लिए तीन कार्य-विवरण: जीएसटी आउटपुट बनाम इनपुट क्रेडिट, सीमाओं सहित टीडीएस धाराएँ, और बैंक समाधान। ये कार्य-सारांश हैं — रिटर्न सरकारी पोर्टल पर ही भरें।", "fields": [["जीएसटी सारांश", "बिक्री पर आउटपुट जीएसटी, खरीद पर इनपुट क्रेडिट और शुद्ध देय — माहवार। सीजीएसटी / एसजीएसटी / आईजीएसटी विभाजन के लिए दर्ज करते समय हर बिक्री/खरीद को राज्य के भीतर या अंतर-राज्य चुनें।", ""], ["टीडीएस तालिका", "हर धारा में भुगतान/जमा राशि लिखें। ऐप सीमा से तुलना करके बताता है कितना कटना चाहिए, कितना कटा, कितना जमा हुआ और कमी कितनी है।", "194सी: ₹ 1,80,000 भुगतान"], ["बैंक समाधान", "बैंक खाता चुनें, पासबुक का शेष लिखें, फिर जारी पर प्रस्तुत न हुए चेक, जमा पर खाते में न आई राशि और बही में छूटी बैंक प्रविष्टियाँ जोड़ें। अंतर शून्य होना चाहिए।", ""]], "tips": ["हर माह के अंत में बैंक समाधान करें।", "दरें और सीमाएँ हर वित्त अधिनियम में बदलती हैं — अपने सीए से पक्का करें।"]}}, "extra_fields": {"stock": [["मूल्यांकन", "हर मद के लिए भारित औसत या फीफो। फीफो में सबसे पुरानी खरीद दर पहले लगती है।", ""], ["बैच / लॉट / सीरियल", "जिन मदों में बैच ट्रैकिंग चाहिए उनके लिए चालू करें, फिर खरीद या बिक्री दर्ज करते समय बैच और समाप्ति तिथि लिखें। बैच-वार तालिका में शेष दिखता है।", ""], ["स्टॉक खाता", "किसी मद को चुनें तो हर आवक-जावक चालू मात्रा और मूल्य के साथ दिखती है।", ""], ["भंडार और पुर्ज़े", "उपभोज्य और पुर्ज़ों की अलग श्रेणी। कच्चे माल के साथ ही इसका वित्त पोषण होता है।", ""]], "assets": [["आयकर दर %", "आयकर ब्लॉक दर (डब्ल्यूडीवी)। 180 दिन से कम उपयोग वाली वृद्धि पर आधी दर।", "15"], ["बही विधि / दर / अवशिष्ट", "कंपनी अधिनियम मूल्यह्रास: डब्ल्यूडीवी या एसएलएम, अवशिष्ट मूल्य (डिफ़ॉल्ट 5%)। वृद्धियाँ दिनों के अनुपात में।", ""], ["सकल लागत", "मूल लागत — केवल एसएलएम के लिए चाहिए।", ""], ["मूल्यह्रास अनुसूची", "रिपोर्ट → मूल्यह्रास अनुसूची में दोनों कानून साथ-साथ, समय-अंतर और सांकेतिक आस्थगित कर के साथ दिखते हैं।", ""]], "setup": [["मूल्यह्रास का आधार", "वर्ष-अंत का मूल्यह्रास वाउचर आयकर या कंपनी अधिनियम के आँकड़ों से बने, यह चुनें।", ""], ["निर्माता-जाँचकर्ता", "चालू होने पर हर नया वाउचर तब तक लंबित रहता है जब तक कोई दूसरा व्यक्ति स्वीकृत न करे। लंबित वाउचर बही में नहीं जाते।", ""], ["शाखाएँ / लागत केंद्र", "नाम अल्पविराम से अलग लिखें; ये हर वाउचर पर और रिपोर्ट → शाखा / लागत केंद्र में दिखेंगे।", ""]], "reports": [["नकदी प्रवाह / निधि प्रवाह", "अप्रत्यक्ष नकदी प्रवाह विवरण जो आपके अंतिम नकद से मिलता है, और दीर्घकालीन स्रोत-उपयोग का निधि प्रवाह विवरण।", ""], ["अनुसूचियाँ", "लाभ-हानि खाते की अनुसूची 1–6 और तुलन-पत्र की अनुसूची क–ज, आपके खातों से बनी।", ""], ["एमआईएस डैशबोर्ड", "बैंक मानक के साथ अनुपात, अच्छा / ध्यान दें स्थिति और टिप्पणी।", ""], ["विनिर्माण इन्वेंटरी", "श्रेणी-वार प्रारंभिक व अंतिम स्टॉक और प्रति इकाई उत्पादन लागत।", ""]]}, "kb": [{"t": "नकदी प्रवाह विवरण", "k": ["नकदी प्रवाह", "कैश फ्लो", "अप्रत्यक्ष", "परिचालन", "निवेश गतिविधि", "वित्तपोषण"], "a": "रिपोर्ट → <b>नकदी प्रवाह</b> कर-पूर्व लाभ से शुरू होता है, मूल्यह्रास और ब्याज जोड़ता है, देनदार, स्टॉक, अग्रिम, लेनदार और शुल्कों का समायोजन करता है, फिर निवेश और वित्तपोषण प्रवाह दिखाता है। यह आपके अंतिम नकद से मिलना चाहिए और मिलने पर हरे रंग में बताता है।"}, {"t": "निधि प्रवाह विवरण", "k": ["निधि प्रवाह", "फंड फ्लो", "स्रोत और उपयोग", "दीर्घकालीन"], "a": "रिपोर्ट → <b>निधि प्रवाह</b> में दीर्घकालीन स्रोत (लाभ + मूल्यह्रास, पूँजी, ऋण) और दीर्घकालीन उपयोग (खरीदी संपत्ति) दिखते हैं। घाटे का अर्थ है कार्यशील पूँजी दीर्घकालीन ज़रूरत में लगी।"}, {"t": "जीएसटी आउटपुट और इनपुट", "k": ["जीएसटी", "सीजीएसटी", "एसजीएसटी", "आईजीएसटी", "इनपुट क्रेडिट", "आईटीसी"], "a": "<b>जीएसटी / टीडीएस / बीआरएस → जीएसटी</b> खोलें। आउटपुट कर बिक्री वाउचर से और इनपुट क्रेडिट खरीद से आता है। सीजीएसटी / एसजीएसटी / आईजीएसटी विभाजन के लिए हर वाउचर पर राज्य के भीतर या अंतर-राज्य चुनें। माहवार तालिका जीएसटीआर-3बी के ढंग की है।"}, {"t": "टीडीएस धाराएँ", "k": ["टीडीएस", "194सी", "194जे", "कटौती", "सीमा", "स्रोत पर कर"], "a": "<b>जीएसटी / टीडीएस / बीआरएस → टीडीएस</b> खोलें। हर धारा में भुगतान राशि लिखें; ऐप सीमा और दर लगाकर बताता है कितना कटना चाहिए, कितना कटा, जमा हुआ और कमी कितनी। कानून बदले तो दरें और सीमाएँ बदल सकते हैं।"}, {"t": "बैंक समाधान", "k": ["बैंक समाधान", "बीआरएस", "पासबुक", "चेक प्रस्तुत नहीं", "मिलान", "रिकंसिलिएशन"], "a": "<b>जीएसटी / टीडीएस / बीआरएस → बैंक समाधान</b> खोलें। बैंक खाता चुनें, पासबुक शेष लिखें और समाधान-मदें जोड़ें। समाधान शेष = बही + जारी चेक − खाते में न आई जमा + बैंक जमा − बैंक नामे। अंतर शून्य होना चाहिए।"}, {"t": "मूल्यह्रास: कंपनी अधिनियम बनाम आयकर", "k": ["मूल्यह्रास", "एसएलएम", "डब्ल्यूडीवी", "अवशिष्ट", "कंपनी अधिनियम", "ब्लॉक", "आस्थगित कर"], "a": "संपत्ति टैब पर हर संपत्ति में आयकर दर और कंपनी अधिनियम की विधि, दर व अवशिष्ट मूल्य होते हैं। रिपोर्ट → <b>मूल्यह्रास अनुसूची</b> दोनों कानून और समय-अंतर दिखाती है। कौन-सा आधार दर्ज हो, यह सेटअप → नियंत्रण में चुनें।"}, {"t": "फीफो और बैच ट्रैकिंग", "k": ["फीफो", "बैच", "लॉट", "सीरियल", "समाप्ति", "मूल्यांकन"], "a": "स्टॉक टैब पर हर मद के लिए भारित औसत या फीफो चुनें और ज़रूरत हो तो बैच ट्रैकिंग चालू करें। खरीद या बिक्री दर्ज करते समय बैच और समाप्ति तिथि लिखें। स्टॉक खाता और बैच-वार तालिका गतिविधि दिखाते हैं।"}, {"t": "निर्माता-जाँचकर्ता अनुमोदन", "k": ["निर्माता", "जाँचकर्ता", "अनुमोदन", "स्वीकृत", "लंबित"], "a": "सेटअप → नियंत्रण → निर्माता-जाँचकर्ता चालू करें। नए वाउचर लंबित रहते हैं और बही से बाहर रहते हैं जब तक दूसरा व्यक्ति रोज़नामचे में <b>स्वीकृत करें</b> न दबाए।"}, {"t": "शाखा और लागत केंद्र", "k": ["शाखा", "लागत केंद्र", "लाभप्रदता"], "a": "सेटअप → नियंत्रण में शाखा और लागत केंद्र के नाम जोड़ें। हर वाउचर पर चुनें; रिपोर्ट → शाखा / लागत केंद्र में हर एक की आय, व्यय और शुद्ध दिखता है।"}, {"t": "एमआईएस डैशबोर्ड और अनुसूचियाँ", "k": ["एमआईएस", "मानक", "अनुसूची", "उपरिव्यय", "सम-विच्छेद"], "a": "रिपोर्ट → <b>एमआईएस डैशबोर्ड</b> बैंक मानकों के साथ अनुपात और टिप्पणी दिखाता है। रिपोर्ट → <b>अनुसूचियाँ</b> में अनुसूची 1–6 और क–ज। रिपोर्ट → <b>विनिर्माण इन्वेंटरी</b> में श्रेणी-वार स्टॉक और उत्पादन लागत।"}, {"t": "स्मार्ट क्वेरी", "k": ["स्मार्ट क्वेरी", "बही से पूछें", "मुझे कौन देगा", "सवाल"], "a": "डैशबोर्ड पर <i>मुझे सबसे अधिक किसे देना है</i>, <i>जीएसटी देय</i> या <i>स्टॉक मूल्य</i> जैसा प्रश्न लिखें। उत्तर आपकी चालू बही से आता है।"}], "tour": [{"tab": "comp", "title": "नया — जीएसटी, टीडीएस और बैंक समाधान", "text": "इस टैब में आपका जीएसटी आउटपुट बनाम इनपुट क्रेडिट, धारा-वार टीडीएस और बैंक समाधान विवरण एक साथ हैं। सीए पूछे उससे पहले हर माह-अंत पर इसे देखें।"}, {"tab": "reports", "title": "नया — नकदी प्रवाह, निधि प्रवाह और अनुसूचियाँ", "text": "रिपोर्ट में अब नकदी प्रवाह विवरण (जो आपके नकद से मिलता है), निधि प्रवाह विवरण, लाभ-हानि व तुलन-पत्र की अनुसूचियाँ, दोनों कानूनों के अनुसार मूल्यह्रास अनुसूची, एमआईएस अनुपात और विनिर्माण इन्वेंटरी रिपोर्ट हैं। ये सब बैंक पैक में आपके बैंकर तक जाते हैं।"}], "suggest": ["बैंक समाधान कैसे करें?", "नकदी प्रवाह विवरण क्या है?", "जीएसटी देय कैसे निकलता है?"]}, "pa": {"guide": {"comp": {"title": "ਜੀਐੱਸਟੀ / ਟੀਡੀਐੱਸ / ਬੀਆਰਐੱਸ — ਪਾਲਣਾ ਕੇਂਦਰ", "intro": "ਤੁਹਾਡੇ ਅਤੇ ਤੁਹਾਡੇ ਸੀਏ ਲਈ ਤਿੰਨ ਕੰਮ-ਵਿਵਰਣ: ਜੀਐੱਸਟੀ ਆਊਟਪੁੱਟ ਬਨਾਮ ਇਨਪੁੱਟ ਕ੍ਰੈਡਿਟ, ਸੀਮਾਵਾਂ ਸਮੇਤ ਟੀਡੀਐੱਸ ਧਾਰਾਵਾਂ, ਅਤੇ ਬੈਂਕ ਮਿਲਾਨ। ਇਹ ਕੰਮ-ਸਾਰ ਹਨ — ਰਿਟਰਨ ਸਰਕਾਰੀ ਪੋਰਟਲ ’ਤੇ ਹੀ ਭਰੋ।", "fields": [["ਜੀਐੱਸਟੀ ਸਾਰ", "ਵਿਕਰੀ ’ਤੇ ਆਊਟਪੁੱਟ ਜੀਐੱਸਟੀ, ਖ਼ਰੀਦ ’ਤੇ ਇਨਪੁੱਟ ਕ੍ਰੈਡਿਟ ਅਤੇ ਸ਼ੁੱਧ ਦੇਣਯੋਗ — ਮਹੀਨਾਵਾਰ। ਸੀਜੀਐੱਸਟੀ / ਐੱਸਜੀਐੱਸਟੀ / ਆਈਜੀਐੱਸਟੀ ਵੰਡ ਲਈ ਦਰਜ ਕਰਦੇ ਸਮੇਂ ਹਰ ਵਿਕਰੀ/ਖ਼ਰੀਦ ਨੂੰ ਰਾਜ ਦੇ ਅੰਦਰ ਜਾਂ ਅੰਤਰ-ਰਾਜੀ ਚੁਣੋ।", ""], ["ਟੀਡੀਐੱਸ ਸਾਰਣੀ", "ਹਰ ਧਾਰਾ ਵਿੱਚ ਭੁਗਤਾਨ/ਜਮ੍ਹਾਂ ਰਕਮ ਲਿਖੋ। ਐਪ ਸੀਮਾ ਨਾਲ ਮਿਲਾ ਕੇ ਦੱਸਦੀ ਹੈ ਕਿੰਨਾ ਕੱਟਣਾ ਚਾਹੀਦਾ, ਕਿੰਨਾ ਕੱਟਿਆ, ਕਿੰਨਾ ਜਮ੍ਹਾਂ ਹੋਇਆ ਅਤੇ ਘਾਟ ਕਿੰਨੀ।", "194ਸੀ: ₹ 1,80,000 ਭੁਗਤਾਨ"], ["ਬੈਂਕ ਮਿਲਾਨ", "ਬੈਂਕ ਖਾਤਾ ਚੁਣੋ, ਪਾਸਬੁੱਕ ਦਾ ਬਕਾਇਆ ਲਿਖੋ, ਫਿਰ ਜਾਰੀ ਪਰ ਪੇਸ਼ ਨਾ ਹੋਏ ਚੈੱਕ, ਜਮ੍ਹਾਂ ਜੋ ਖਾਤੇ ਵਿੱਚ ਨਹੀਂ ਆਈ ਅਤੇ ਬਹੀ ਵਿੱਚ ਛੁੱਟੀਆਂ ਬੈਂਕ ਪ੍ਰਵਿਸ਼ਟੀਆਂ ਜੋੜੋ। ਅੰਤਰ ਸਿਫ਼ਰ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।", ""]], "tips": ["ਹਰ ਮਹੀਨੇ ਦੇ ਅੰਤ ’ਤੇ ਬੈਂਕ ਮਿਲਾਨ ਕਰੋ।", "ਦਰਾਂ ਅਤੇ ਸੀਮਾਵਾਂ ਹਰ ਵਿੱਤ ਐਕਟ ਨਾਲ ਬਦਲਦੀਆਂ ਹਨ — ਆਪਣੇ ਸੀਏ ਤੋਂ ਪੱਕਾ ਕਰੋ।"]}}, "extra_fields": {"stock": [["ਮੁੱਲ-ਅੰਕਣ", "ਹਰ ਮੱਦ ਲਈ ਭਾਰਿਤ ਔਸਤ ਜਾਂ ਫੀਫੋ। ਫੀਫੋ ਵਿੱਚ ਸਭ ਤੋਂ ਪੁਰਾਣੀ ਖ਼ਰੀਦ ਦਰ ਪਹਿਲਾਂ ਲੱਗਦੀ ਹੈ।", ""], ["ਬੈਚ / ਲਾਟ / ਸੀਰੀਅਲ", "ਜਿਨ੍ਹਾਂ ਮੱਦਾਂ ਲਈ ਬੈਚ ਟਰੈਕਿੰਗ ਚਾਹੀਦੀ ਹੈ ਉਹਨਾਂ ਲਈ ਚਾਲੂ ਕਰੋ, ਫਿਰ ਖ਼ਰੀਦ ਜਾਂ ਵਿਕਰੀ ਦਰਜ ਕਰਦੇ ਸਮੇਂ ਬੈਚ ਅਤੇ ਮਿਆਦ ਮੁੱਕਣ ਦੀ ਤਾਰੀਖ਼ ਲਿਖੋ। ਬੈਚ-ਵਾਰ ਸਾਰਣੀ ਵਿੱਚ ਬਕਾਇਆ ਦਿਸਦਾ ਹੈ।", ""], ["ਸਟਾਕ ਖਾਤਾ", "ਕੋਈ ਮੱਦ ਚੁਣੋ ਤਾਂ ਹਰ ਆਮਦ-ਜਾਵਕ ਚਾਲੂ ਮਾਤਰਾ ਅਤੇ ਮੁੱਲ ਨਾਲ ਦਿਸਦੀ ਹੈ।", ""], ["ਭੰਡਾਰ ਅਤੇ ਪੁਰਜ਼ੇ", "ਖਪਤਯੋਗ ਅਤੇ ਪੁਰਜ਼ਿਆਂ ਦੀ ਵੱਖਰੀ ਸ਼੍ਰੇਣੀ। ਕੱਚੇ ਮਾਲ ਨਾਲ ਹੀ ਇਸਦੀ ਵਿੱਤ-ਪੂਰਤੀ ਹੁੰਦੀ ਹੈ।", ""]], "assets": [["ਆਮਦਨ ਕਰ ਦਰ %", "ਆਮਦਨ ਕਰ ਬਲਾਕ ਦਰ (ਡਬਲਯੂਡੀਵੀ)। 180 ਦਿਨਾਂ ਤੋਂ ਘੱਟ ਵਰਤੋਂ ਵਾਲੇ ਵਾਧੇ ’ਤੇ ਅੱਧੀ ਦਰ।", "15"], ["ਬਹੀ ਵਿਧੀ / ਦਰ / ਬਕਾਇਆ", "ਕੰਪਨੀ ਐਕਟ ਘਸਾਈ: ਡਬਲਯੂਡੀਵੀ ਜਾਂ ਐੱਸਐੱਲਐੱਮ, ਬਕਾਇਆ ਮੁੱਲ (ਮੂਲ 5%)। ਵਾਧੇ ਦਿਨਾਂ ਦੇ ਅਨੁਪਾਤ ਵਿੱਚ।", ""], ["ਕੁੱਲ ਲਾਗਤ", "ਅਸਲ ਲਾਗਤ — ਸਿਰਫ਼ ਐੱਸਐੱਲਐੱਮ ਲਈ ਚਾਹੀਦੀ ਹੈ।", ""], ["ਘਸਾਈ ਅਨੁਸੂਚੀ", "ਰਿਪੋਰਟਾਂ → ਘਸਾਈ ਅਨੁਸੂਚੀ ਵਿੱਚ ਦੋਵੇਂ ਕਾਨੂੰਨ ਨਾਲ-ਨਾਲ, ਸਮੇਂ ਦੇ ਅੰਤਰ ਅਤੇ ਸੰਕੇਤਕ ਮੁਲਤਵੀ ਕਰ ਸਮੇਤ ਦਿਸਦੇ ਹਨ।", ""]], "setup": [["ਘਸਾਈ ਦਾ ਆਧਾਰ", "ਸਾਲ-ਅੰਤ ਦਾ ਘਸਾਈ ਵਾਊਚਰ ਆਮਦਨ ਕਰ ਜਾਂ ਕੰਪਨੀ ਐਕਟ ਦੇ ਅੰਕੜਿਆਂ ਨਾਲ ਬਣੇ, ਇਹ ਚੁਣੋ।", ""], ["ਮੇਕਰ-ਚੈਕਰ", "ਚਾਲੂ ਹੋਣ ’ਤੇ ਹਰ ਨਵਾਂ ਵਾਊਚਰ ਉਦੋਂ ਤੱਕ ਬਕਾਇਆ ਰਹਿੰਦਾ ਹੈ ਜਦੋਂ ਤੱਕ ਕੋਈ ਹੋਰ ਵਿਅਕਤੀ ਮਨਜ਼ੂਰ ਨਾ ਕਰੇ। ਬਕਾਇਆ ਵਾਊਚਰ ਬਹੀ ਵਿੱਚ ਨਹੀਂ ਜਾਂਦੇ।", ""], ["ਸ਼ਾਖਾਵਾਂ / ਲਾਗਤ ਕੇਂਦਰ", "ਨਾਮ ਕਾਮੇ ਨਾਲ ਵੱਖ ਲਿਖੋ; ਇਹ ਹਰ ਵਾਊਚਰ ’ਤੇ ਅਤੇ ਰਿਪੋਰਟਾਂ → ਸ਼ਾਖਾ / ਲਾਗਤ ਕੇਂਦਰ ਵਿੱਚ ਦਿਸਣਗੇ।", ""]], "reports": [["ਨਕਦ ਪ੍ਰਵਾਹ / ਫੰਡ ਪ੍ਰਵਾਹ", "ਅਸਿੱਧਾ ਨਕਦ ਪ੍ਰਵਾਹ ਵਿਵਰਣ ਜੋ ਤੁਹਾਡੇ ਅੰਤਿਮ ਨਕਦ ਨਾਲ ਮਿਲਦਾ ਹੈ, ਅਤੇ ਲੰਮੇ ਸਮੇਂ ਦੇ ਸਰੋਤ-ਵਰਤੋਂ ਦਾ ਫੰਡ ਪ੍ਰਵਾਹ ਵਿਵਰਣ।", ""], ["ਅਨੁਸੂਚੀਆਂ", "ਲਾਭ-ਹਾਨੀ ਖਾਤੇ ਦੀ ਅਨੁਸੂਚੀ 1–6 ਅਤੇ ਤੁਲਨ-ਪੱਤਰ ਦੀ ਅਨੁਸੂਚੀ ੳ–ਜ, ਤੁਹਾਡੇ ਖਾਤਿਆਂ ਤੋਂ ਬਣੀ।", ""], ["ਐੱਮਆਈਐੱਸ ਡੈਸ਼ਬੋਰਡ", "ਬੈਂਕ ਮਾਪਦੰਡ ਨਾਲ ਅਨੁਪਾਤ, ਚੰਗਾ / ਧਿਆਨ ਦਿਓ ਸਥਿਤੀ ਅਤੇ ਟਿੱਪਣੀ।", ""], ["ਨਿਰਮਾਣ ਇਨਵੈਂਟਰੀ", "ਸ਼੍ਰੇਣੀ-ਵਾਰ ਸ਼ੁਰੂਆਤੀ ਅਤੇ ਅੰਤਿਮ ਸਟਾਕ ਅਤੇ ਪ੍ਰਤੀ ਇਕਾਈ ਉਤਪਾਦਨ ਲਾਗਤ।", ""]]}, "kb": [{"t": "ਨਕਦ ਪ੍ਰਵਾਹ ਵਿਵਰਣ", "k": ["ਨਕਦ ਪ੍ਰਵਾਹ", "ਕੈਸ਼ ਫਲੋ", "ਅਸਿੱਧਾ", "ਸੰਚਾਲਨ", "ਨਿਵੇਸ਼ ਗਤੀਵਿਧੀ", "ਵਿੱਤ-ਪੋਸ਼ਣ"], "a": "ਰਿਪੋਰਟਾਂ → <b>ਨਕਦ ਪ੍ਰਵਾਹ</b> ਕਰ ਤੋਂ ਪਹਿਲਾਂ ਦੇ ਮੁਨਾਫ਼ੇ ਤੋਂ ਸ਼ੁਰੂ ਹੁੰਦਾ ਹੈ, ਘਸਾਈ ਅਤੇ ਵਿਆਜ ਜੋੜਦਾ ਹੈ, ਦੇਣਦਾਰ, ਸਟਾਕ, ਪੇਸ਼ਗੀ, ਲੈਣਦਾਰ ਅਤੇ ਡਿਊਟੀਆਂ ਦਾ ਸਮਾਯੋਜਨ ਕਰਦਾ ਹੈ, ਫਿਰ ਨਿਵੇਸ਼ ਅਤੇ ਵਿੱਤ-ਪੋਸ਼ਣ ਪ੍ਰਵਾਹ ਦਿਖਾਉਂਦਾ ਹੈ। ਇਹ ਤੁਹਾਡੇ ਅੰਤਿਮ ਨਕਦ ਨਾਲ ਮਿਲਣਾ ਚਾਹੀਦਾ ਹੈ ਅਤੇ ਮਿਲਣ ’ਤੇ ਹਰੇ ਰੰਗ ਵਿੱਚ ਦੱਸਦਾ ਹੈ।"}, {"t": "ਫੰਡ ਪ੍ਰਵਾਹ ਵਿਵਰਣ", "k": ["ਫੰਡ ਪ੍ਰਵਾਹ", "ਫੰਡ ਫਲੋ", "ਸਰੋਤ ਅਤੇ ਵਰਤੋਂ", "ਲੰਮੇ ਸਮੇਂ"], "a": "ਰਿਪੋਰਟਾਂ → <b>ਫੰਡ ਪ੍ਰਵਾਹ</b> ਵਿੱਚ ਲੰਮੇ ਸਮੇਂ ਦੇ ਸਰੋਤ (ਮੁਨਾਫ਼ਾ + ਘਸਾਈ, ਪੂੰਜੀ, ਕਰਜ਼ੇ) ਅਤੇ ਲੰਮੇ ਸਮੇਂ ਦੀ ਵਰਤੋਂ (ਖ਼ਰੀਦੀ ਸੰਪਤੀ) ਦਿਸਦੇ ਹਨ। ਘਾਟੇ ਦਾ ਮਤਲਬ ਹੈ ਕਾਰਜਸ਼ੀਲ ਪੂੰਜੀ ਲੰਮੇ ਸਮੇਂ ਦੀ ਲੋੜ ਵਿੱਚ ਲੱਗੀ।"}, {"t": "ਜੀਐੱਸਟੀ ਆਊਟਪੁੱਟ ਅਤੇ ਇਨਪੁੱਟ", "k": ["ਜੀਐੱਸਟੀ", "ਸੀਜੀਐੱਸਟੀ", "ਐੱਸਜੀਐੱਸਟੀ", "ਆਈਜੀਐੱਸਟੀ", "ਇਨਪੁੱਟ ਕ੍ਰੈਡਿਟ", "ਆਈਟੀਸੀ"], "a": "<b>ਜੀਐੱਸਟੀ / ਟੀਡੀਐੱਸ / ਬੀਆਰਐੱਸ → ਜੀਐੱਸਟੀ</b> ਖੋਲ੍ਹੋ। ਆਊਟਪੁੱਟ ਕਰ ਵਿਕਰੀ ਵਾਊਚਰ ਤੋਂ ਅਤੇ ਇਨਪੁੱਟ ਕ੍ਰੈਡਿਟ ਖ਼ਰੀਦ ਤੋਂ ਆਉਂਦਾ ਹੈ। ਸੀਜੀਐੱਸਟੀ / ਐੱਸਜੀਐੱਸਟੀ / ਆਈਜੀਐੱਸਟੀ ਵੰਡ ਲਈ ਹਰ ਵਾਊਚਰ ’ਤੇ ਰਾਜ ਦੇ ਅੰਦਰ ਜਾਂ ਅੰਤਰ-ਰਾਜੀ ਚੁਣੋ। ਮਹੀਨਾਵਾਰ ਸਾਰਣੀ ਜੀਐੱਸਟੀਆਰ-3ਬੀ ਦੇ ਢੰਗ ਦੀ ਹੈ।"}, {"t": "ਟੀਡੀਐੱਸ ਧਾਰਾਵਾਂ", "k": ["ਟੀਡੀਐੱਸ", "194ਸੀ", "194ਜੇ", "ਕਟੌਤੀ", "ਸੀਮਾ", "ਸਰੋਤ ’ਤੇ ਕਰ"], "a": "<b>ਜੀਐੱਸਟੀ / ਟੀਡੀਐੱਸ / ਬੀਆਰਐੱਸ → ਟੀਡੀਐੱਸ</b> ਖੋਲ੍ਹੋ। ਹਰ ਧਾਰਾ ਵਿੱਚ ਭੁਗਤਾਨ ਰਕਮ ਲਿਖੋ; ਐਪ ਸੀਮਾ ਅਤੇ ਦਰ ਲਾ ਕੇ ਦੱਸਦੀ ਹੈ ਕਿੰਨਾ ਕੱਟਣਾ ਚਾਹੀਦਾ, ਕਿੰਨਾ ਕੱਟਿਆ, ਜਮ੍ਹਾਂ ਹੋਇਆ ਅਤੇ ਘਾਟ ਕਿੰਨੀ। ਕਾਨੂੰਨ ਬਦਲੇ ਤਾਂ ਦਰਾਂ ਅਤੇ ਸੀਮਾਵਾਂ ਬਦਲ ਸਕਦੇ ਹੋ।"}, {"t": "ਬੈਂਕ ਮਿਲਾਨ", "k": ["ਬੈਂਕ ਮਿਲਾਨ", "ਬੀਆਰਐੱਸ", "ਪਾਸਬੁੱਕ", "ਚੈੱਕ ਪੇਸ਼ ਨਹੀਂ", "ਮਿਲਾਨ", "ਰਿਕਨਸਿਲੀਏਸ਼ਨ"], "a": "<b>ਜੀਐੱਸਟੀ / ਟੀਡੀਐੱਸ / ਬੀਆਰਐੱਸ → ਬੈਂਕ ਮਿਲਾਨ</b> ਖੋਲ੍ਹੋ। ਬੈਂਕ ਖਾਤਾ ਚੁਣੋ, ਪਾਸਬੁੱਕ ਬਕਾਇਆ ਲਿਖੋ ਅਤੇ ਮਿਲਾਨ-ਮੱਦਾਂ ਜੋੜੋ। ਮਿਲਾਨ ਬਕਾਇਆ = ਬਹੀ + ਜਾਰੀ ਚੈੱਕ − ਖਾਤੇ ਵਿੱਚ ਨਾ ਆਈ ਜਮ੍ਹਾਂ + ਬੈਂਕ ਜਮ੍ਹਾਂ − ਬੈਂਕ ਨਾਮੇ। ਅੰਤਰ ਸਿਫ਼ਰ ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ।"}, {"t": "ਘਸਾਈ: ਕੰਪਨੀ ਐਕਟ ਬਨਾਮ ਆਮਦਨ ਕਰ", "k": ["ਘਸਾਈ", "ਐੱਸਐੱਲਐੱਮ", "ਡਬਲਯੂਡੀਵੀ", "ਬਕਾਇਆ ਮੁੱਲ", "ਕੰਪਨੀ ਐਕਟ", "ਬਲਾਕ", "ਮੁਲਤਵੀ ਕਰ"], "a": "ਸੰਪਤੀ ਟੈਬ ’ਤੇ ਹਰ ਸੰਪਤੀ ਵਿੱਚ ਆਮਦਨ ਕਰ ਦਰ ਅਤੇ ਕੰਪਨੀ ਐਕਟ ਦੀ ਵਿਧੀ, ਦਰ ਤੇ ਬਕਾਇਆ ਮੁੱਲ ਹੁੰਦੇ ਹਨ। ਰਿਪੋਰਟਾਂ → <b>ਘਸਾਈ ਅਨੁਸੂਚੀ</b> ਦੋਵੇਂ ਕਾਨੂੰਨ ਅਤੇ ਸਮੇਂ ਦਾ ਅੰਤਰ ਦਿਖਾਉਂਦੀ ਹੈ। ਕਿਹੜਾ ਆਧਾਰ ਦਰਜ ਹੋਵੇ, ਇਹ ਸੈੱਟਅੱਪ → ਨਿਯੰਤਰਣ ਵਿੱਚ ਚੁਣੋ।"}, {"t": "ਫੀਫੋ ਅਤੇ ਬੈਚ ਟਰੈਕਿੰਗ", "k": ["ਫੀਫੋ", "ਬੈਚ", "ਲਾਟ", "ਸੀਰੀਅਲ", "ਮਿਆਦ", "ਮੁੱਲ-ਅੰਕਣ"], "a": "ਸਟਾਕ ਟੈਬ ’ਤੇ ਹਰ ਮੱਦ ਲਈ ਭਾਰਿਤ ਔਸਤ ਜਾਂ ਫੀਫੋ ਚੁਣੋ ਅਤੇ ਲੋੜ ਹੋਵੇ ਤਾਂ ਬੈਚ ਟਰੈਕਿੰਗ ਚਾਲੂ ਕਰੋ। ਖ਼ਰੀਦ ਜਾਂ ਵਿਕਰੀ ਦਰਜ ਕਰਦੇ ਸਮੇਂ ਬੈਚ ਅਤੇ ਮਿਆਦ ਮੁੱਕਣ ਦੀ ਤਾਰੀਖ਼ ਲਿਖੋ। ਸਟਾਕ ਖਾਤਾ ਅਤੇ ਬੈਚ-ਵਾਰ ਸਾਰਣੀ ਹਰਕਤ ਦਿਖਾਉਂਦੇ ਹਨ।"}, {"t": "ਮੇਕਰ-ਚੈਕਰ ਮਨਜ਼ੂਰੀ", "k": ["ਮੇਕਰ", "ਚੈਕਰ", "ਮਨਜ਼ੂਰੀ", "ਮਨਜ਼ੂਰ", "ਬਕਾਇਆ"], "a": "ਸੈੱਟਅੱਪ → ਨਿਯੰਤਰਣ → ਮੇਕਰ-ਚੈਕਰ ਚਾਲੂ ਕਰੋ। ਨਵੇਂ ਵਾਊਚਰ ਬਕਾਇਆ ਰਹਿੰਦੇ ਹਨ ਅਤੇ ਬਹੀ ਤੋਂ ਬਾਹਰ ਰਹਿੰਦੇ ਹਨ ਜਦੋਂ ਤੱਕ ਕੋਈ ਹੋਰ ਵਿਅਕਤੀ ਰੋਜ਼ਨਾਮਚੇ ਵਿੱਚ <b>ਮਨਜ਼ੂਰ ਕਰੋ</b> ਨਾ ਦਬਾਏ।"}, {"t": "ਸ਼ਾਖਾ ਅਤੇ ਲਾਗਤ ਕੇਂਦਰ", "k": ["ਸ਼ਾਖਾ", "ਲਾਗਤ ਕੇਂਦਰ", "ਮੁਨਾਫ਼ਾਯੋਗਤਾ"], "a": "ਸੈੱਟਅੱਪ → ਨਿਯੰਤਰਣ ਵਿੱਚ ਸ਼ਾਖਾ ਅਤੇ ਲਾਗਤ ਕੇਂਦਰ ਦੇ ਨਾਮ ਜੋੜੋ। ਹਰ ਵਾਊਚਰ ’ਤੇ ਚੁਣੋ; ਰਿਪੋਰਟਾਂ → ਸ਼ਾਖਾ / ਲਾਗਤ ਕੇਂਦਰ ਵਿੱਚ ਹਰ ਇੱਕ ਦੀ ਆਮਦਨ, ਖ਼ਰਚਾ ਅਤੇ ਸ਼ੁੱਧ ਦਿਸਦਾ ਹੈ।"}, {"t": "ਐੱਮਆਈਐੱਸ ਡੈਸ਼ਬੋਰਡ ਅਤੇ ਅਨੁਸੂਚੀਆਂ", "k": ["ਐੱਮਆਈਐੱਸ", "ਮਾਪਦੰਡ", "ਅਨੁਸੂਚੀ", "ਉਪਰਲਾ ਖ਼ਰਚਾ", "ਬਰੇਕ ਈਵਨ"], "a": "ਰਿਪੋਰਟਾਂ → <b>ਐੱਮਆਈਐੱਸ ਡੈਸ਼ਬੋਰਡ</b> ਬੈਂਕ ਮਾਪਦੰਡਾਂ ਨਾਲ ਅਨੁਪਾਤ ਅਤੇ ਟਿੱਪਣੀ ਦਿਖਾਉਂਦਾ ਹੈ। ਰਿਪੋਰਟਾਂ → <b>ਅਨੁਸੂਚੀਆਂ</b> ਵਿੱਚ ਅਨੁਸੂਚੀ 1–6 ਅਤੇ ੳ–ਜ। ਰਿਪੋਰਟਾਂ → <b>ਨਿਰਮਾਣ ਇਨਵੈਂਟਰੀ</b> ਵਿੱਚ ਸ਼੍ਰੇਣੀ-ਵਾਰ ਸਟਾਕ ਅਤੇ ਉਤਪਾਦਨ ਲਾਗਤ।"}, {"t": "ਸਮਾਰਟ ਸਵਾਲ", "k": ["ਸਮਾਰਟ ਸਵਾਲ", "ਬਹੀ ਤੋਂ ਪੁੱਛੋ", "ਮੈਨੂੰ ਕਿਸ ਨੇ ਦੇਣਾ", "ਸਵਾਲ"], "a": "ਡੈਸ਼ਬੋਰਡ ’ਤੇ <i>ਮੈਨੂੰ ਸਭ ਤੋਂ ਵੱਧ ਕਿਸ ਨੇ ਦੇਣਾ ਹੈ</i>, <i>ਜੀਐੱਸਟੀ ਦੇਣਯੋਗ</i> ਜਾਂ <i>ਸਟਾਕ ਮੁੱਲ</i> ਵਰਗਾ ਸਵਾਲ ਲਿਖੋ। ਜਵਾਬ ਤੁਹਾਡੀ ਚਾਲੂ ਬਹੀ ਤੋਂ ਆਉਂਦਾ ਹੈ।"}], "tour": [{"tab": "comp", "title": "ਨਵਾਂ — ਜੀਐੱਸਟੀ, ਟੀਡੀਐੱਸ ਅਤੇ ਬੈਂਕ ਮਿਲਾਨ", "text": "ਇਸ ਟੈਬ ਵਿੱਚ ਤੁਹਾਡਾ ਜੀਐੱਸਟੀ ਆਊਟਪੁੱਟ ਬਨਾਮ ਇਨਪੁੱਟ ਕ੍ਰੈਡਿਟ, ਧਾਰਾ-ਵਾਰ ਟੀਡੀਐੱਸ ਅਤੇ ਬੈਂਕ ਮਿਲਾਨ ਵਿਵਰਣ ਇਕੱਠੇ ਹਨ। ਸੀਏ ਪੁੱਛੇ ਤੋਂ ਪਹਿਲਾਂ ਹਰ ਮਹੀਨੇ ਦੇ ਅੰਤ ’ਤੇ ਇਸਨੂੰ ਦੇਖੋ।"}, {"tab": "reports", "title": "ਨਵਾਂ — ਨਕਦ ਪ੍ਰਵਾਹ, ਫੰਡ ਪ੍ਰਵਾਹ ਅਤੇ ਅਨੁਸੂਚੀਆਂ", "text": "ਰਿਪੋਰਟਾਂ ਵਿੱਚ ਹੁਣ ਨਕਦ ਪ੍ਰਵਾਹ ਵਿਵਰਣ (ਜੋ ਤੁਹਾਡੇ ਨਕਦ ਨਾਲ ਮਿਲਦਾ ਹੈ), ਫੰਡ ਪ੍ਰਵਾਹ ਵਿਵਰਣ, ਲਾਭ-ਹਾਨੀ ਤੇ ਤੁਲਨ-ਪੱਤਰ ਦੀਆਂ ਅਨੁਸੂਚੀਆਂ, ਦੋਵਾਂ ਕਾਨੂੰਨਾਂ ਅਨੁਸਾਰ ਘਸਾਈ ਅਨੁਸੂਚੀ, ਐੱਮਆਈਐੱਸ ਅਨੁਪਾਤ ਅਤੇ ਨਿਰਮਾਣ ਇਨਵੈਂਟਰੀ ਰਿਪੋਰਟ ਹਨ। ਇਹ ਸਭ ਬੈਂਕ ਪੈਕ ਵਿੱਚ ਤੁਹਾਡੇ ਬੈਂਕਰ ਤੱਕ ਜਾਂਦੇ ਹਨ।"}], "suggest": ["ਬੈਂਕ ਮਿਲਾਨ ਕਿਵੇਂ ਕਰੀਏ?", "ਨਕਦ ਪ੍ਰਵਾਹ ਵਿਵਰਣ ਕੀ ਹੈ?", "ਜੀਐੱਸਟੀ ਦੇਣਯੋਗ ਕਿਵੇਂ ਨਿਕਲਦਾ ਹੈ?"]}};
+function merge(tgt,d){
+ tgt.guide.comp=d.guide.comp;
+ for(const k in d.extra_fields){if(tgt.guide[k]){tgt.guide[k].fields=(tgt.guide[k].fields||[]).concat(d.extra_fields[k])}}
+ tgt.kb=d.kb.concat(tgt.kb);
+ const last=tgt.tour.length-1;tgt.tour.splice(last,0,...d.tour);
+ tgt.suggest=d.suggest.concat(tgt.suggest).slice(0,8);
+}
+if(window.HELP_CFG)merge(window.HELP_CFG,D.en);
+if(window.I18N&&I18N.PACK){['hi','pa'].forEach(l=>{if(I18N.PACK[l])merge(I18N.PACK[l],D[l])})}
+})();
+
 (function(){const C=window.HELP_CFG,EN={guide:C.guide,tour:C.tour,suggest:C.suggest,kb:C.kb};
  C.applyLang=function(l){const p=window.I18N&&I18N.PACK&&I18N.PACK[l];['guide','tour','suggest','kb'].forEach(k=>{C[k]=(p&&p[k])||EN[k]})};})();
 

@@ -7,6 +7,7 @@ profit and loss, balance sheet, annexures and the bank drawing-power statement. 
 
 - Works in the phone or computer browser, no sign-up; data stays on your device
 - Built-in help, voice, step-by-step lessons and practice data (can be erased and reloaded)
+- **v1.2.1 adds fixed-asset disposal (sale value, gain/loss voucher).** **v1.2:** cash-flow & funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation, FIFO / batch / stock ledger, MIS dashboard, schedules, branches & cost centres, maker-checker approval, Smart Query
 - Update message appears automatically when a new version is published
 
 **Use:** open the page link, tap the language box at the top, tap "Learn step-by-step".
