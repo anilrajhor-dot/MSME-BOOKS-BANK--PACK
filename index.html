@@ -56,7 +56,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:14px}
 <footer><b>Developed by Anil Sharma, Former General Manager, Central Bank of India.</b> · anilrajhor@gmail.com<br>Version <span id="verFoot"></span> · Offline app · data stays in this browser · take regular backups (Setup tab)</footer>
 <script>
 "use strict";
-const APP_VERSION='1.7.1',APP_DATE='2026-12-09';
+const APP_VERSION='1.8.0',APP_DATE='2026-12-09';
 /* ============ DATA MODEL ============ */
 const GROUPS={
  CAP:['Capital & Reserves','L'],USL:['Unsecured Loans (promoters / relatives)','L'],TL:['Term Loans','L'],CC:['Working Capital Loans (CC/OD)','L'],
@@ -1905,7 +1905,7 @@ I18N.PACK=P;
 window.HELP_CFG={
  key:'msmebooks',name:'MSME Books & Bank Pack',version:APP_VERSION,date:APP_DATE,versionUrl:'msme-books-version.json',
  byline:'Developed by Anil Sharma, Former General Manager, Central Bank of India.',email:'anilrajhor@gmail.com',
- changelog:[{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ changelog:[{v:'1.8.0',d:APP_DATE,n:'Every main input now has a speaker button: it shows what to write and reads it aloud in English, Hindi or Punjabi.'},{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
  context:()=>{const b=books();return 'Cash & bank '+fmt(b.cash)+'; debtors '+fmt(b.debt)+'; creditors '+fmt(b.cred)+'; closing stock '+fmt(b.closeStock)+' (rupees).'},
  getTab:()=>tab,goTab:t=>{tab=t;render()},
  guide:{
@@ -2188,7 +2188,7 @@ async function checkUpdate(manual){
 setTimeout(()=>checkUpdate(false),2500);
 setInterval(()=>checkUpdate(false),6*3600*1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate(false)});
-window.HELP={refresh(){if(H.open&&H.pane==='screen')renderBox()},open(p){H.open=true;H.pane=p||'screen';renderBox();if(p==='tour')gotoStep(false)},check:()=>checkUpdate(true),state:H,answer};
+window.HELP={speak,refresh(){if(H.open&&H.pane==='screen')renderBox()},open(p){H.open=true;H.pane=p||'screen';renderBox();if(p==='tour')gotoStep(false)},check:()=>checkUpdate(true),state:H,answer};
 })();
 
 document.getElementById('verFoot').textContent=APP_VERSION+' ('+APP_DATE+')';
@@ -2196,5 +2196,84 @@ try{if(!localStorage.getItem('msmebooks_v1')){loadSample()}}catch(e){}
 try{I18N.init('msmebooks');HELP_CFG.applyLang(I18N.lang)}catch(e){console.error(e)}
 render();
 </script>
-</body>
+<script>/* ===== field tips: a 🔊 button beside each input label / table row that shows what to write and reads it aloud ===== */
+(function(){
+const FT={rules:[],on:true};window.FT=FT;
+try{FT.on=localStorage.getItem('ft_off')!=='1'}catch(e){}
+FT.add=a=>a.forEach(r=>FT.rules.push(r));
+const lang=()=>window.I18N?I18N.lang:'en';
+const norm=s=>s.replace(/\s+/g,' ').trim();
+const own=el=>{const c=el.cloneNode(true);c.querySelectorAll('.ftb,.fthint').forEach(x=>x.remove());return norm(c.textContent)};
+function find(t){t=t.replace(/^TD:/,'');for(let i=0;i<FT.rules.length;i++)if(FT.rules[i][0].test(t))return i;return -1}
+const tipOf=r=>{const L=lang();return L==='hi'?(r[2]||r[1]):L==='pa'?(r[3]||r[1]):r[1]};
+function say(t){if(window.HELP&&HELP.speak)return HELP.speak(t);if(!('speechSynthesis' in window))return;speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='en-IN';speechSynthesis.speak(u)}
+FT.scan=function(root){if(!FT.on)return;root=root||document.getElementById('main')||document.body;
+ const hosts=[];root.querySelectorAll('label').forEach(l=>{if(l.dataset.ft||l.querySelector('input,select,textarea'))return;hosts.push(l)});
+ root.querySelectorAll('tr').forEach(r=>{const td=r.firstElementChild;if(td&&td.tagName==='TD'&&!td.dataset.ft&&r.querySelector('input,select'))hosts.push(td)});
+ hosts.forEach(h=>{h.dataset.ft='1';const t=own(h);if(!t||t.length>110)return;const i=find(t);if(i<0)return;
+  const b=document.createElement('button');b.type='button';b.className='ftb';b.dataset.r=i;b.setAttribute('aria-label','What to write here — tap to listen');b.textContent='🔊';h.appendChild(b)})};
+FT.tap=function(b){const r=FT.rules[+b.dataset.r],h=b.parentElement,txt=tipOf(r);
+ const ex=h.tagName==='TD'?h.querySelector('.fthint'):(h.nextElementSibling&&h.nextElementSibling.classList.contains('fthint')?h.nextElementSibling:null);
+ if(ex){ex.remove();try{speechSynthesis.cancel()}catch(e){}return}
+ const d=document.createElement('div');d.className='fthint';d.textContent='✍ '+txt;
+ if(h.tagName==='TD')h.appendChild(d);else h.insertAdjacentElement('afterend',d);say(txt)};
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.ftb');if(b){e.preventDefault();e.stopPropagation();FT.tap(b)}},true);
+const st=document.createElement('style');st.textContent='.ftb{border:0;background:#e0f2fe;border-radius:10px;padding:0 6px;margin-left:6px;font-size:13px;line-height:20px;cursor:pointer;vertical-align:middle}.fthint{font-size:12.5px;font-weight:400;color:#0c4a6e;background:#f0f9ff;border-left:3px solid #38bdf8;border-radius:6px;padding:5px 8px;margin:3px 0;white-space:normal;text-align:left}@media print{.ftb,.fthint{display:none!important}}';document.head.appendChild(st);
+let tm;new MutationObserver(m=>{if(m.every(x=>[...x.addedNodes].every(n=>n.nodeType===1&&(n.classList.contains('ftb')||n.classList.contains('fthint')))))return;clearTimeout(tm);tm=setTimeout(()=>FT.scan(),120)}).observe(document.body,{childList:true,subtree:true});
+if(window.I18N&&I18N.apply){const _a=I18N.apply;I18N.apply=function(root){try{if(root&&root.querySelectorAll)FT.scan(root)}catch(e){}return _a.apply(this,arguments)}}
+FT.toggle=function(){FT.on=!FT.on;try{localStorage.setItem('ft_off',FT.on?'0':'1')}catch(e){}if(!FT.on)document.querySelectorAll('.ftb,.fthint').forEach(x=>x.remove());else{document.querySelectorAll('[data-ft]').forEach(x=>delete x.dataset.ft);FT.scan()}return FT.on};
+setTimeout(()=>FT.scan(),600);
+})();
+
+FT.add([
+[/^Description$/i,'Write a short description, for example Lathe machine.','छोटा विवरण लिखें, जैसे खराद मशीन।','ਛੋਟਾ ਵੇਰਵਾ ਲਿਖੋ, ਜਿਵੇਂ ਖਰਾਦ ਮਸ਼ੀਨ।'],
+[/^Expiry/i,'Choose the expiry date if the item has one. Otherwise leave it empty.','यदि आइटम की समाप्ति तिथि है तो चुनें, नहीं तो खाली छोड़ें।','ਜੇ ਆਈਟਮ ਦੀ ਮਿਆਦ ਪੁੱਗਣ ਦੀ ਤਾਰੀਖ ਹੈ ਤਾਂ ਚੁਣੋ, ਨਹੀਂ ਤਾਂ ਖਾਲੀ ਛੱਡੋ।'],
+[/^Companies Act method/i,'Choose straight line or written down value for book depreciation.','बही मूल्यह्रास के लिए सीधी रेखा या घटते मूल्य की विधि चुनें।','ਬਹੀ ਘਿਸਾਈ ਲਈ ਸਿੱਧੀ ਰੇਖਾ ਜਾਂ ਘਟਦੇ ਮੁੱਲ ਦੀ ਵਿਧੀ ਚੁਣੋ।'],
+[/^Fixed-asset ledger/i,'Choose the ledger where this asset is recorded.','वह लेजर चुनें जिसमें यह संपत्ति दर्ज है।','ਉਹ ਲੇਜਰ ਚੁਣੋ ਜਿਸ ਵਿੱਚ ਇਹ ਜਾਇਦਾਦ ਦਰਜ ਹੈ।'],
+[/^Depreciation posted on/i,'Choose the date on which the year’s depreciation entry is made, usually the last day of the year.','वह तारीख चुनें जिस दिन साल का मूल्यह्रास दर्ज होगा, आमतौर पर साल का आखिरी दिन।','ਉਹ ਤਾਰੀਖ ਚੁਣੋ ਜਿਸ ਦਿਨ ਸਾਲ ਦੀ ਘਿਸਾਈ ਦਰਜ ਹੋਵੇਗੀ, ਆਮ ਤੌਰ ਤੇ ਸਾਲ ਦਾ ਆਖਰੀ ਦਿਨ।'],
+[/^Branches|^Cost centres/i,'Write names separated by commas, for example Main, Shop 2.','नाम कॉमा से अलग करके लिखें, जैसे मुख्य, दुकान 2।','ਨਾਮ ਕੌਮੇ ਨਾਲ ਵੱਖ ਕਰਕੇ ਲਿਖੋ, ਜਿਵੇਂ ਮੁੱਖ, ਦੁਕਾਨ 2।'],
+[/prefix$/i,'Write the letters that start the voucher number, for example SAL.','वाउचर नंबर की शुरुआत के अक्षर लिखें, जैसे SAL।','ਵਾਊਚਰ ਨੰਬਰ ਦੀ ਸ਼ੁਰੂਆਤ ਦੇ ਅੱਖਰ ਲਿਖੋ, ਜਿਵੇਂ SAL।'],
+[/^Code \(unique\)/i,'Write a short unique number or code for the ledger, for example 2304. It cannot be used twice.','लेजर के लिए छोटा अलग कोड लिखें, जैसे 2304। यह दोबारा नहीं लिया जा सकता।','ਲੇਜਰ ਲਈ ਛੋਟਾ ਵੱਖਰਾ ਕੋਡ ਲਿਖੋ, ਜਿਵੇਂ 2304। ਇਹ ਦੁਬਾਰਾ ਨਹੀਂ ਵਰਤਿਆ ਜਾ ਸਕਦਾ।'],
+[/^Name$/i,'Write the full name of the customer, supplier or account.','ग्राहक, सप्लायर या खाते का पूरा नाम लिखें।','ਗਾਹਕ, ਸਪਲਾਇਰ ਜਾਂ ਖਾਤੇ ਦਾ ਪੂਰਾ ਨਾਮ ਲਿਖੋ।'],
+[/^Group$/i,'Choose the type of account, such as customer, supplier, bank, expense or income.','खाते का प्रकार चुनें, जैसे ग्राहक, सप्लायर, बैंक, खर्च या आय।','ਖਾਤੇ ਦੀ ਕਿਸਮ ਚੁਣੋ, ਜਿਵੇਂ ਗਾਹਕ, ਸਪਲਾਇਰ, ਬੈਂਕ, ਖਰਚਾ ਜਾਂ ਆਮਦਨ।'],
+[/^Date$/i,'Choose the date on which the transaction happened.','जिस दिन लेन-देन हुआ वह तारीख चुनें।','ਜਿਸ ਦਿਨ ਲੈਣ-ਦੇਣ ਹੋਇਆ ਉਹ ਤਾਰੀਖ ਚੁਣੋ।'],
+[/^Narration$/i,'Write a short note about the entry, for example sale of goods to Gupta Hardware.','एंट्री के बारे में छोटा नोट लिखें, जैसे गुप्ता हार्डवेयर को माल की बिक्री।','ਐਂਟਰੀ ਬਾਰੇ ਛੋਟਾ ਨੋਟ ਲਿਖੋ, ਜਿਵੇਂ ਗੁਪਤਾ ਹਾਰਡਵੇਅਰ ਨੂੰ ਮਾਲ ਦੀ ਵਿਕਰੀ।'],
+[/^Customer \(debtor ledger\)/i,'Choose the customer who bought the goods.','माल खरीदने वाला ग्राहक चुनें।','ਮਾਲ ਖਰੀਦਣ ਵਾਲਾ ਗਾਹਕ ਚੁਣੋ।'],
+[/^Taxable value/i,'Enter the amount before GST, in rupees.','GST से पहले की रकम रुपये में लिखें।','GST ਤੋਂ ਪਹਿਲਾਂ ਦੀ ਰਕਮ ਰੁਪਇਆਂ ਵਿੱਚ ਲਿਖੋ।'],
+[/^GST %|^Default GST rate/i,'Enter the GST rate in percent, for example 18. Enter 0 if no GST applies.','GST की दर प्रतिशत में लिखें, जैसे 18। GST न लगे तो 0 लिखें।','GST ਦੀ ਦਰ ਪ੍ਰਤੀਸ਼ਤ ਵਿੱਚ ਲਿਖੋ, ਜਿਵੇਂ 18। GST ਨਾ ਲੱਗੇ ਤਾਂ 0 ਲਿਖੋ।'],
+[/^Sales ledger/i,'Choose the income account where this sale is recorded.','जिस आय खाते में यह बिक्री दर्ज होगी उसे चुनें।','ਜਿਸ ਆਮਦਨ ਖਾਤੇ ਵਿੱਚ ਇਹ ਵਿਕਰੀ ਦਰਜ ਹੋਵੇਗੀ ਉਹ ਚੁਣੋ।'],
+[/^Supply type/i,'Choose within the state or to another state. It decides CGST and SGST or IGST.','राज्य के अंदर या दूसरे राज्य में चुनें। इससे CGST-SGST या IGST तय होता है।','ਰਾਜ ਦੇ ਅੰਦਰ ਜਾਂ ਦੂਜੇ ਰਾਜ ਵਿੱਚ ਚੁਣੋ। ਇਸ ਨਾਲ CGST-SGST ਜਾਂ IGST ਤੈਅ ਹੁੰਦਾ ਹੈ।'],
+[/^Voucher type/i,'Choose the kind of entry: sale, purchase, receipt, payment, journal or contra.','एंट्री का प्रकार चुनें: बिक्री, खरीद, प्राप्ति, भुगतान, जर्नल या कॉन्ट्रा।','ਐਂਟਰੀ ਦੀ ਕਿਸਮ ਚੁਣੋ: ਵਿਕਰੀ, ਖਰੀਦ, ਪ੍ਰਾਪਤੀ, ਭੁਗਤਾਨ, ਜਰਨਲ ਜਾਂ ਕਾਂਟਰਾ।'],
+[/^Item$|^Stock item dispatched|^Finished good|^Component item/i,'Choose the stock item from the list. Add it first under Stock if it is not there.','सूची से स्टॉक आइटम चुनें। न मिले तो पहले स्टॉक में जोड़ें।','ਸੂਚੀ ਵਿੱਚੋਂ ਸਟਾਕ ਆਈਟਮ ਚੁਣੋ। ਨਾ ਮਿਲੇ ਤਾਂ ਪਹਿਲਾਂ ਸਟਾਕ ਵਿੱਚ ਜੋੜੋ।'],
+[/^Quantity|^Quantity produced/i,'Enter the number of units.','इकाइयों की संख्या लिखें।','ਇਕਾਈਆਂ ਦੀ ਗਿਣਤੀ ਲਿਖੋ।'],
+[/^Opening qty/i,'Enter the quantity in stock on the first day of the financial year.','वित्तीय वर्ष के पहले दिन स्टॉक में जितनी मात्रा थी वह लिखें।','ਵਿੱਤੀ ਸਾਲ ਦੇ ਪਹਿਲੇ ਦਿਨ ਸਟਾਕ ਵਿੱਚ ਜਿੰਨੀ ਮਾਤਰਾ ਸੀ ਉਹ ਲਿਖੋ।'],
+[/^Opening rate/i,'Enter the cost per unit of the opening stock, in rupees.','शुरुआती स्टॉक की प्रति इकाई लागत रुपये में लिखें।','ਸ਼ੁਰੂਆਤੀ ਸਟਾਕ ਦੀ ਪ੍ਰਤੀ ਇਕਾਈ ਲਾਗਤ ਰੁਪਇਆਂ ਵਿੱਚ ਲਿਖੋ।'],
+[/^SKU code/i,'Write a short unique code for the item, for example RM-101.','आइटम के लिए छोटा अलग कोड लिखें, जैसे RM-101।','ਆਈਟਮ ਲਈ ਛੋਟਾ ਵੱਖਰਾ ਕੋਡ ਲਿਖੋ, ਜਿਵੇਂ RM-101।'],
+[/^UOM/i,'Write the unit of measure, such as kg, metre, piece or litre.','माप की इकाई लिखें, जैसे किलो, मीटर, नग या लीटर।','ਮਾਪ ਦੀ ਇਕਾਈ ਲਿਖੋ, ਜਿਵੇਂ ਕਿਲੋ, ਮੀਟਰ, ਨਗ ਜਾਂ ਲੀਟਰ।'],
+[/^Valuation method/i,'Choose weighted average or first-in first-out. Use the same method every year.','भारित औसत या पहले आओ पहले जाओ चुनें। हर साल वही तरीका रखें।','ਭਾਰਿਤ ਔਸਤ ਜਾਂ ਪਹਿਲਾਂ ਆਓ ਪਹਿਲਾਂ ਜਾਓ ਚੁਣੋ। ਹਰ ਸਾਲ ਉਹੀ ਤਰੀਕਾ ਰੱਖੋ।'],
+[/^Reorder level/i,'Enter the quantity at which you want a warning to buy more.','जिस मात्रा पर और खरीदने की चेतावनी चाहिए वह लिखें।','ਜਿਸ ਮਾਤਰਾ ਤੇ ਹੋਰ ਖਰੀਦਣ ਦੀ ਚੇਤਾਵਨੀ ਚਾਹੀਦੀ ਹੈ ਉਹ ਲਿਖੋ।'],
+[/^Wastage %/i,'Enter the percent of material normally lost in making the product.','उत्पाद बनाने में सामान्यतः जितने प्रतिशत माल खराब होता है वह लिखें।','ਉਤਪਾਦ ਬਣਾਉਣ ਵਿੱਚ ਆਮ ਤੌਰ ਤੇ ਜਿੰਨੇ ਪ੍ਰਤੀਸ਼ਤ ਮਾਲ ਖਰਾਬ ਹੁੰਦਾ ਹੈ ਉਹ ਲਿਖੋ।'],
+[/^Std qty per FG|^Conversion cost/i,'Enter the quantity of this material used for one finished unit, or the processing cost per unit in rupees.','एक तैयार इकाई में लगने वाली मात्रा, या प्रति इकाई प्रोसेसिंग लागत रुपये में लिखें।','ਇੱਕ ਤਿਆਰ ਇਕਾਈ ਵਿੱਚ ਲੱਗਣ ਵਾਲੀ ਮਾਤਰਾ, ਜਾਂ ਪ੍ਰਤੀ ਇਕਾਈ ਪ੍ਰੋਸੈਸਿੰਗ ਲਾਗਤ ਰੁਪਇਆਂ ਵਿੱਚ ਲਿਖੋ।'],
+[/^Legal name/i,'Write the registered name of the firm exactly as on the GST certificate.','फर्म का पंजीकृत नाम वैसा ही लिखें जैसा GST प्रमाणपत्र में है।','ਫਰਮ ਦਾ ਰਜਿਸਟਰਡ ਨਾਮ ਉਸੇ ਤਰ੍ਹਾਂ ਲਿਖੋ ਜਿਵੇਂ GST ਸਰਟੀਫਿਕੇਟ ਵਿੱਚ ਹੈ।'],
+[/^GSTIN/i,'Write the 15-character GST number. Write NA if the firm is not registered.','15 अक्षर का GST नंबर लिखें। पंजीकरण न हो तो NA लिखें।','15 ਅੱਖਰਾਂ ਦਾ GST ਨੰਬਰ ਲਿਖੋ। ਰਜਿਸਟ੍ਰੇਸ਼ਨ ਨਾ ਹੋਵੇ ਤਾਂ NA ਲਿਖੋ।'],
+[/^PAN$/i,'Write the 10-character PAN of the firm or proprietor.','फर्म या मालिक का 10 अक्षर का PAN लिखें।','ਫਰਮ ਜਾਂ ਮਾਲਕ ਦਾ 10 ਅੱਖਰਾਂ ਦਾ PAN ਲਿਖੋ।'],
+[/^Address & PIN/i,'Write the full business address with the PIN code.','व्यवसाय का पूरा पता पिन कोड के साथ लिखें।','ਕਾਰੋਬਾਰ ਦਾ ਪੂਰਾ ਪਤਾ ਪਿੰਨ ਕੋਡ ਸਮੇਤ ਲਿਖੋ।'],
+[/^Home state/i,'Choose the state where the business is registered. It decides CGST and SGST or IGST.','वह राज्य चुनें जहां व्यवसाय पंजीकृत है। इससे CGST-SGST या IGST तय होता है।','ਉਹ ਰਾਜ ਚੁਣੋ ਜਿੱਥੇ ਕਾਰੋਬਾਰ ਰਜਿਸਟਰਡ ਹੈ। ਇਸ ਨਾਲ CGST-SGST ਜਾਂ IGST ਤੈਅ ਹੁੰਦਾ ਹੈ।'],
+[/^Constitution/i,'Choose the legal form: proprietorship, partnership, LLP or company.','कानूनी रूप चुनें: एकल स्वामित्व, साझेदारी, LLP या कंपनी।','ਕਾਨੂੰਨੀ ਰੂਪ ਚੁਣੋ: ਇਕੱਲੀ ਮਾਲਕੀ, ਭਾਈਵਾਲੀ, LLP ਜਾਂ ਕੰਪਨੀ।'],
+[/^FY start|^FY end/i,'Choose the first or last day of the financial year, for example 1 April or 31 March.','वित्तीय वर्ष का पहला या आखिरी दिन चुनें, जैसे 1 अप्रैल या 31 मार्च।','ਵਿੱਤੀ ਸਾਲ ਦਾ ਪਹਿਲਾ ਜਾਂ ਆਖਰੀ ਦਿਨ ਚੁਣੋ, ਜਿਵੇਂ 1 ਅਪ੍ਰੈਲ ਜਾਂ 31 ਮਾਰਚ।'],
+[/^Back-dated entry lock/i,'Choose a date. Nobody can add or change entries on or before this date.','एक तारीख चुनें। इस तारीख या उससे पहले की एंट्री कोई नहीं जोड़ या बदल सकेगा।','ਇੱਕ ਤਾਰੀਖ ਚੁਣੋ। ਇਸ ਤਾਰੀਖ ਜਾਂ ਇਸ ਤੋਂ ਪਹਿਲਾਂ ਦੀ ਐਂਟਰੀ ਕੋਈ ਨਹੀਂ ਜੋੜ ਜਾਂ ਬਦਲ ਸਕੇਗਾ।'],
+[/^Maker|^Checker/i,'Write the name of the person who enters, or approves, the entries.','एंट्री करने वाले, या मंजूर करने वाले व्यक्ति का नाम लिखें।','ਐਂਟਰੀ ਕਰਨ ਵਾਲੇ, ਜਾਂ ਮਨਜ਼ੂਰ ਕਰਨ ਵਾਲੇ ਵਿਅਕਤੀ ਦਾ ਨਾਮ ਲਿਖੋ।'],
+[/^Sanctioned CC limit/i,'Enter the cash credit limit sanctioned by the bank, in rupees.','बैंक द्वारा स्वीकृत कैश क्रेडिट सीमा रुपये में लिखें।','ਬੈਂਕ ਵੱਲੋਂ ਮਨਜ਼ੂਰ ਕੈਸ਼ ਕ੍ਰੈਡਿਟ ਹੱਦ ਰੁਪਇਆਂ ਵਿੱਚ ਲਿਖੋ।'],
+[/^Statement date/i,'Choose the date up to which the stock and debtors statement is prepared.','वह तारीख चुनें जिस तक स्टॉक और देनदार विवरण बना है।','ਉਹ ਤਾਰੀਖ ਚੁਣੋ ਜਿਸ ਤੱਕ ਸਟਾਕ ਅਤੇ ਦੇਣਦਾਰ ਵੇਰਵਾ ਬਣਿਆ ਹੈ।'],
+[/^Margin on /i,'Enter the margin the bank keeps, in percent, for example 25.','बैंक जो मार्जिन रखता है वह प्रतिशत में लिखें, जैसे 25।','ਬੈਂਕ ਜੋ ਮਾਰਜਿਨ ਰੱਖਦਾ ਹੈ ਉਹ ਪ੍ਰਤੀਸ਼ਤ ਵਿੱਚ ਲਿਖੋ, ਜਿਵੇਂ 25।'],
+[/^Debtor cover period/i,'Enter the number of days up to which customer dues are counted for drawing power, usually 90.','जितने दिन तक के ग्राहक बकाये को ड्रॉइंग पावर में गिना जाता है वह लिखें, आमतौर पर 90।','ਜਿੰਨੇ ਦਿਨ ਤੱਕ ਦੇ ਗਾਹਕ ਬਕਾਏ ਨੂੰ ਡਰਾਇੰਗ ਪਾਵਰ ਵਿੱਚ ਗਿਣਿਆ ਜਾਂਦਾ ਹੈ ਉਹ ਲਿਖੋ, ਆਮ ਤੌਰ ਤੇ 90।'],
+[/^Term-loan instalments due/i,'Enter the part of the term loan that falls due in the next 12 months, in rupees.','टर्म लोन का वह हिस्सा लिखें जो अगले 12 महीनों में देय है, रुपये में।','ਟਰਮ ਲੋਨ ਦਾ ਉਹ ਹਿੱਸਾ ਲਿਖੋ ਜੋ ਅਗਲੇ 12 ਮਹੀਨਿਆਂ ਵਿੱਚ ਦੇਣਾ ਹੈ, ਰੁਪਇਆਂ ਵਿੱਚ।'],
+[/^Category/i,'Write the type of asset, for example plant and machinery or furniture.','संपत्ति का प्रकार लिखें, जैसे प्लांट और मशीनरी या फर्नीचर।','ਜਾਇਦਾਦ ਦੀ ਕਿਸਮ ਲਿਖੋ, ਜਿਵੇਂ ਪਲਾਂਟ ਅਤੇ ਮਸ਼ੀਨਰੀ ਜਾਂ ਫਰਨੀਚਰ।'],
+[/^Opening WDV|^Opening gross cost|^Addition this year/i,'Enter the amount in rupees: value at the start of the year, original cost, or purchases made this year.','रुपये में रकम लिखें: साल की शुरुआत का मूल्य, मूल लागत, या इस साल की खरीद।','ਰੁਪਇਆਂ ਵਿੱਚ ਰਕਮ ਲਿਖੋ: ਸਾਲ ਦੀ ਸ਼ੁਰੂਆਤ ਦਾ ਮੁੱਲ, ਅਸਲ ਲਾਗਤ, ਜਾਂ ਇਸ ਸਾਲ ਦੀ ਖਰੀਦ।'],
+[/^Put-to-use date/i,'Choose the date the new asset started being used. Depreciation is counted from this date.','वह तारीख चुनें जब नई संपत्ति उपयोग में आई। मूल्यह्रास इसी तारीख से गिना जाता है।','ਉਹ ਤਾਰੀਖ ਚੁਣੋ ਜਦੋਂ ਨਵੀਂ ਜਾਇਦਾਦ ਵਰਤੋਂ ਵਿੱਚ ਆਈ। ਘਿਸਾਈ ਇਸੇ ਤਾਰੀਖ ਤੋਂ ਗਿਣੀ ਜਾਂਦੀ ਹੈ।'],
+[/rate %|^Residual value|^Income-tax block|^Tax rate for deferred/i,'Enter the percent rate, for example 15 for plant and machinery.','प्रतिशत दर लिखें, जैसे प्लांट और मशीनरी के लिए 15।','ਪ੍ਰਤੀਸ਼ਤ ਦਰ ਲਿਖੋ, ਜਿਵੇਂ ਪਲਾਂਟ ਅਤੇ ਮਸ਼ੀਨਰੀ ਲਈ 15।'],
+[/^Bank \/ branch/i,'Write the bank name and branch where the limit is held.','जिस बैंक और शाखा में सीमा है उसका नाम लिखें।','ਜਿਸ ਬੈਂਕ ਅਤੇ ਸ਼ਾਖਾ ਵਿੱਚ ਹੱਦ ਹੈ ਉਸ ਦਾ ਨਾਮ ਲਿਖੋ।'],
+[/^Branch$|^Cost centre$/i,'Choose the branch or cost centre this entry belongs to, if you track them.','यदि आप ट्रैक करते हैं तो वह शाखा या लागत केंद्र चुनें जिससे यह एंट्री जुड़ी है।','ਜੇ ਤੁਸੀਂ ਟਰੈਕ ਕਰਦੇ ਹੋ ਤਾਂ ਉਹ ਸ਼ਾਖਾ ਜਾਂ ਲਾਗਤ ਕੇਂਦਰ ਚੁਣੋ ਜਿਸ ਨਾਲ ਇਹ ਐਂਟਰੀ ਜੁੜੀ ਹੈ।']
+]);
+</script></body>
 </html>

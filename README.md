@@ -1,6 +1,6 @@
 # MSME Books & Bank Pack
 
-**v1.7.1** – see in-app Help > What is new.
+**v1.8.0** – see in-app Help > What is new.
 
 Free, offline accounting app for small businesses (MSMEs) in **English, हिन्दी and ਪੰਜਾਬੀ**.
 Record sales, purchases, receipts and payments; keep stock, fixed assets and GST; get trial balance,
