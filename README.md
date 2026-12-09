@@ -1,5 +1,7 @@
 # MSME Books & Bank Pack
 
+**v1.7.1** – see in-app Help > What is new.
+
 Free, offline accounting app for small businesses (MSMEs) in **English, हिन्दी and ਪੰਜਾਬੀ**.
 Record sales, purchases, receipts and payments; keep stock, fixed assets and GST; get trial balance,
 profit and loss, balance sheet, annexures and the bank drawing-power statement. One tap creates a
@@ -22,3 +24,6 @@ Developed by Anil Sharma, Former General Manager, Central Bank of India. anilraj
    Users see a green "Update now" bar.
 
 `sample/Sample_Bank_Pack.json` is a ready example of the file the app creates.
+
+## v1.4.0
+New tools added; see the in-app Help > What is new.

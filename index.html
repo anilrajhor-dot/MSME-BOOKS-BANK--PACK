@@ -56,7 +56,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:14px}
 <footer><b>Developed by Anil Sharma, Former General Manager, Central Bank of India.</b> · anilrajhor@gmail.com<br>Version <span id="verFoot"></span> · Offline app · data stays in this browser · take regular backups (Setup tab)</footer>
 <script>
 "use strict";
-const APP_VERSION='1.4.2',APP_DATE='2026-12-09';
+const APP_VERSION='1.7.1',APP_DATE='2026-12-09';
 /* ============ DATA MODEL ============ */
 const GROUPS={
  CAP:['Capital & Reserves','L'],USL:['Unsecured Loans (promoters / relatives)','L'],TL:['Term Loans','L'],CC:['Working Capital Loans (CC/OD)','L'],
@@ -961,7 +961,7 @@ function dueList(horizon){
  for(let y=y0;y<=y0+1;y++)[['-07-31','TDS return — quarter 1'],['-10-31','TDS return — quarter 2'],['-01-31','TDS return — quarter 3'],['-05-31','TDS return — quarter 4'],['-06-15','Advance tax — 15%'],['-09-15','Advance tax — 45% (cumulative)'],['-12-15','Advance tax — 75% (cumulative)'],['-03-15','Advance tax — 100%'],['-07-31','Income-tax return (non-audit cases)'],['-10-31','Income-tax return (tax-audit cases)'],['-12-31','GSTR-9 annual return']].forEach(r=>push(y+r[0],r[1],'Tax'));
  S.rem.forEach(r=>{if(r.done||!r.date)return;let d=r.date;
   if(r.rep==='none'||!r.rep){if(d<t0)out.push({date:d,title:r.title,kind:r.kind,id:r.id,amt:r.amt,overdue:1});else if(d<=end)out.push({date:d,title:r.title,kind:r.kind,id:r.id,amt:r.amt});return}
-  let n=0;while(d<t0&&n<600){d=addM13(d,r.rep==='monthly'?1:12);n++}if(d<=end)out.push({date:d,title:r.title,kind:r.kind,id:r.id,amt:r.amt,rep:r.rep})});
+  let n=0;const st=()=>r.rep==='monthly'?1:12;if(r.paid)while(d<=r.paid&&n<600){d=addM13(d,st());n++}if(d<t0)out.push({date:d,title:r.title,kind:r.kind,id:r.id,amt:r.amt,rep:r.rep,overdue:1,paidable:1});else if(d<=end)out.push({date:d,title:r.title,kind:r.kind,id:r.id,amt:r.amt,rep:r.rep,paidable:1})});
  return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
 function remindBar(){
  if(typeof tab==='undefined'||tab!=='dash')return '';
@@ -971,26 +971,31 @@ function remindBar(){
  let lb='';try{lb=localStorage.getItem('msmebooks_lastbackup')||''}catch(e){}
  if(!S.demo&&S.vouchers.length>5&&(!lb||daysBetween(lb,t0)>7))h+=`<div class="note noprint" style="background:#ecfeff;border-color:#67e8f9">💾 ${lb?'Last backup was '+daysBetween(lb,t0)+' days ago.':'No backup taken yet.'} <button class="btn sm" data-act="bakShare">Back up now</button></div>`;
  return h}
-function waLink(code,name,rows){
- const ph=(S.phones&&S.phones[code]||'').replace(/\D/g,'');if(!ph)return '';
- const p=ph.length===10?'91'+ph:ph,tot=rows.reduce((a,r)=>a+r.amt,0),old=rows.reduce((a,r)=>r.age>a.age?r:a,rows[0]),firm=S.cfg.name||'';
+function remMsg(name,rows){
+ const tot=rows.reduce((a,r)=>a+r.amt,0),old=rows.reduce((a,r)=>r.age>a.age?r:a,rows[0]),firm=S.cfg.name||'';
  const A=fmt(tot),L=(window.I18N&&I18N.lang)||'en';
- const m={en:`Dear ${name}, as per our records ₹${A} is outstanding (oldest invoice ${old.no}, dated ${dd(old.date)}, ${old.age} days). Kindly arrange payment. — ${firm}`,
+ return {en:`Dear ${name}, as per our records ₹${A} is outstanding (oldest invoice ${old.no}, dated ${dd(old.date)}, ${old.age} days). Kindly arrange payment. — ${firm}`,
  hi:`प्रिय ${name}, हमारे खाते के अनुसार ₹${A} बकाया है (सबसे पुराना बिल ${old.no}, दिनांक ${dd(old.date)}, ${old.age} दिन)। कृपया भुगतान करें। — ${firm}`,
- pa:`ਪਿਆਰੇ ${name}, ਸਾਡੇ ਖਾਤੇ ਅਨੁਸਾਰ ₹${A} ਬਕਾਇਆ ਹੈ (ਸਭ ਤੋਂ ਪੁਰਾਣਾ ਬਿੱਲ ${old.no}, ਮਿਤੀ ${dd(old.date)}, ${old.age} ਦਿਨ)। ਕਿਰਪਾ ਕਰਕੇ ਭੁਗਤਾਨ ਕਰੋ। — ${firm}`}[L];
- return 'https://wa.me/'+p+'?text='+encodeURIComponent(m)}
+ pa:`ਪਿਆਰੇ ${name}, ਸਾਡੇ ਖਾਤੇ ਅਨੁਸਾਰ ₹${A} ਬਕਾਇਆ ਹੈ (ਸਭ ਤੋਂ ਪੁਰਾਣਾ ਬਿੱਲ ${old.no}, ਮਿਤੀ ${dd(old.date)}, ${old.age} ਦਿਨ)। ਕਿਰਪਾ ਕਰਕੇ ਭੁਗਤਾਨ ਕਰੋ। — ${firm}`}[L]}
+function phOf(code){const d=((S.phones||{})[code]||'').replace(/\D/g,'');return d.length>=10?(d.length===10?'91'+d:d):''}
+function emOf(code){const e=((S.emails||{})[code]||'').trim();return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)?e:''}
+function waLink(code,name,rows){const p=phOf(code);if(!p)return '';return 'https://wa.me/'+p+'?text='+encodeURIComponent(remMsg(name,rows))}
+function mailLink(code,name,rows){const e=emOf(code);if(!e)return '';return 'mailto:'+e+'?subject='+encodeURIComponent('Payment reminder — '+(S.cfg.name||''))+'&body='+encodeURIComponent(remMsg(name,rows))}
+function contactCells(c){return `<td><input style="width:110px" inputmode="tel" placeholder="Mobile no." value="${esc((S.phones||{})[c]||'')}" onchange="ACT.setPhone('${c}',this.value)"></td><td><input style="width:150px" inputmode="email" placeholder="Email" value="${esc((S.emails||{})[c]||'')}" onchange="ACT.setEmail('${c}',this.value)"></td>`}
+function sendBtns(c,nm,rs,log){const w=waLink(c,nm,rs),m=mailLink(c,nm,rs),l=log?` onclick="ACT.rsLog('${c}')"`:'',sm=phOf(c)?'sms:+'+phOf(c)+'?&body='+encodeURIComponent(remMsg(nm,rs)):'';
+ return (w?`<a class="btn sm" target="_blank" rel="noopener" href="${w}"${l}>WhatsApp</a> `:'')+(m?`<a class="btn sm alt" href="${m}"${l}>Email</a> `:'')+(sm?`<a class="btn sm alt" href="${sm}"${l}>SMS</a>`:'')||'<small>add mobile or email</small>'}
 function t13Rem(){
  const t0=today(),L=dueList(60);
  const col=x=>{const n=daysBetween(t0,x.date);return x.overdue||n<=0?'#fee2e2':n<=3?'#fef3c7':'transparent'};
- const rows=L.map(x=>`<tr style="background:${col(x)}"><td>${dd(x.date)}</td><td>${x.overdue?'<b>OVERDUE</b> ':''}${esc(x.title)}${x.amt?' · ₹ '+fmt(x.amt):''}</td><td>${esc(x.kind||'')}</td><td>${x.id?(x.rep?'':`<button class="btn sm" data-act="remDone" data-arg="${x.id}">Done</button> `)+`<button class="btn sm red" data-act="remDel" data-arg="${x.id}">✕</button>`:''}</td></tr>`).join('');
+ const rows=L.map(x=>`<tr style="background:${col(x)}"><td>${dd(x.date)}</td><td>${x.overdue?'<b>OVERDUE</b> ':''}${esc(x.title)}${x.amt?' · ₹ '+fmt(x.amt):''}</td><td>${esc(x.kind||'')}</td><td>${x.id?(x.rep?`<button class="btn sm" data-act="remPaid" data-arg="${x.id}|${x.date}">Paid ✓</button> `:`<button class="btn sm" data-act="remDone" data-arg="${x.id}">Done</button> `)+`<button class="btn sm red" data-act="remDel" data-arg="${x.id}">✕</button>`:''}</td></tr>`).join('');
  const b=books(),ag=ageing(b,clampDate(t0));const by={};ag.rows.filter(r=>r.age>30).forEach(r=>{(by[r.code]=by[r.code]||[]).push(r)});
- const fu=Object.keys(by).map(c=>{const rs=by[c],tot=rs.reduce((a,r)=>a+r.amt,0),nm=rs[0].party,lk=waLink(c,nm,rs);
-  return `<tr><td>${esc(nm)}</td><td class="n">${fmt(tot)}</td><td class="n">${Math.max(...rs.map(r=>r.age))}</td><td><input style="width:120px" inputmode="tel" placeholder="Mobile no." value="${esc((S.phones||{})[c]||'')}" onchange="ACT.setPhone('${c}',this.value)"></td><td>${lk?`<a class="btn sm" target="_blank" rel="noopener" href="${lk}">WhatsApp</a>`:'<small>enter mobile</small>'}</td></tr>`}).join('');
+ const fu=Object.keys(by).map(c=>{const rs=by[c],tot=rs.reduce((a,r)=>a+r.amt,0),nm=rs[0].party;
+  return `<tr><td>${esc(nm)}</td><td class="n">${fmt(tot)}</td><td class="n">${Math.max(...rs.map(r=>r.age))}</td>${contactCells(c)}<td>${sendBtns(c,nm,rs,false)}</td></tr>`}).join('');
  return `<div class="card"><h2>⏰ Due dates — next 60 days</h2><div class="tw"><table><tr><th>Date</th><th>What</th><th>Type</th><th></th></tr>${rows||'<tr><td colspan=4>Nothing due.</td></tr>'}</table></div>
  <button class="btn alt" data-act="icsDownload">Add all to phone calendar (.ics)</button> <button class="btn alt" data-act="notifyAllow">Allow alerts on this phone</button>
  <div class="note">Standard dates (GST 11th/20th, TDS 7th, advance tax, returns) are the usual due dates — governments extend or change them, so confirm with your CA. Alerts appear when you open the app; for alerts even when the app is closed, import the .ics file into your phone calendar.</div></div>
  <div class="card"><h2>Add your own reminder</h2><div class="row3">${field('What','<input id="rmT" placeholder="e.g. Term loan EMI, Vehicle insurance">')}${field('Type','<select id="rmK"><option>Loan EMI</option><option>Insurance</option><option>Licence / registration</option><option>Other</option></select>')}${field('Date',`<input id="rmD" type="date" value="${t0}">`)}${field('Repeat','<select id="rmR"><option value="none">Once</option><option value="monthly">Every month</option><option value="yearly">Every year</option></select>')}${field('Amount ₹ (optional)','<input id="rmA" type="number">')}</div><button class="btn" data-act="remAdd">Add reminder</button></div>
- <div class="card"><h2>📲 Customer payment follow-up (over 30 days)</h2><div class="tw"><table><tr><th>Customer</th><th class="n">Outstanding ₹</th><th class="n">Oldest (days)</th><th>Mobile</th><th></th></tr>${fu||'<tr><td colspan=5>No overdue customers.</td></tr>'}</table></div><div class="note">The WhatsApp button opens a ready message in the language selected at the top (English, Hindi or Punjabi). You press Send yourself — nothing is sent automatically.</div></div>`}
+ <div class="card"><h2>📲 Customer payment follow-up (over 30 days)</h2><div class="tw"><table><tr><th>Customer</th><th class="n">Outstanding ₹</th><th class="n">Oldest (days)</th><th>Mobile</th><th>Email</th><th></th></tr>${fu||'<tr><td colspan=6>No overdue customers.</td></tr>'}</table></div><div class="note">Enter a mobile number, an email address or both. WhatsApp, SMS and Email buttons open a ready message in the language selected at the top (English, Hindi or Punjabi) in your own WhatsApp, messaging or mail app. You press Send yourself — nothing is sent automatically.</div></div>`}
 /* ---- backup & install ---- */
 function markBackup(){try{localStorage.setItem('msmebooks_lastbackup',today())}catch(e){}}
 function t13Bak(){
@@ -1003,8 +1008,8 @@ function t13Bak(){
  <label class="btn alt" style="display:inline-block">Restore from backup file<input type="file" accept=".json" style="display:none" onchange="ACT.restore(this)"></label></div>
  <div class="card"><h2>📲 Install as an app</h2>${inst}<div class="note">Once installed, the app opens full-screen from your home screen and works without internet.</div></div>`}
 function vTools(){
- const nav=`<div class="sub noprint">${[['qe','🎤 Quick entry'],['bill','📷 Bills'],['rem','⏰ Reminders'],['ready','✅ Loan readiness'],['sch','🏛 Schemes'],['loan','🧮 Loan explainer'],['bak','💾 Backup & install']].map(x=>`<button class="${T13.sub===x[0]?'on':''}" data-act="t13go" data-arg="${x[0]}">${x[1]}</button>`).join('')}</div>`;
- return nav+({qe:t13Qe,bill:t13Bill,rem:t13Rem,ready:t14Ready,sch:t14Sch,loan:t14Loan,bak:t13Bak}[T13.sub]||t13Qe)()}
+ const nav=`<div class="sub noprint">${[['qe','🎤 Quick entry'],['bill','📷 Bills'],['rem','⏰ Reminders'],['ready','✅ Loan readiness'],['sch','🏛 Schemes'],['loan','🧮 Loan explainer'],['rs','🔔 Alerts'],['imp','📥 Import / Export'],['bak','💾 Backup & install']].map(x=>`<button class="${T13.sub===x[0]?'on':''}" data-act="t13go" data-arg="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+ return nav+({qe:t13Qe,bill:t13Bill,rem:t13Rem,ready:t14Ready,sch:t14Sch,loan:t14Loan,rs:t19Rs,imp:t20Imp,bak:t13Bak}[T13.sub]||t13Qe)()}
 function t13Qe(){
  const r=T13.qe.res,nc=Object.keys(GROUPS).filter(g=>g!=='CASH'&&g!=='STK');
  const pv=r?`<div class="card" style="background:#f0fdf4"><h3>What I understood</h3>${r.found?'':'<div class="note">I could not find a clear action word — please check the type.</div>'}<div class="row3">
@@ -1019,7 +1024,7 @@ function t13Qe(){
  <div class="note">The 🎤 button uses your phone's voice typing in the language chosen at the top. Punjabi voice is missing on some phones — then use your keyboard's microphone key. The app only <b>fills the voucher form</b>; you check it and press Post, so nothing is booked by mistake.</div></div>${pv}`}
 /* ---- actions ---- */
 Object.assign(ACT,{
- t13go(a){if(['rem','qe','bill','bak','ready','sch','loan'].includes(a))T13.sub=a;tab='tools';render()},
+ t13go(a){if(['rem','qe','bill','bak','ready','sch','loan','rs','imp'].includes(a))T13.sub=a;tab='tools';render()},
  qeParse(){T13.qe.text=($('qeText')||{}).value||T13.qe.text;if(!T13.qe.text.trim())return toast('Type or speak a transaction first',1);T13.qe.res=qeParse(T13.qe.text);rerender()},
  qeMic(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return toast('Voice typing is not available in this browser — use your keyboard microphone',1);
   const r=new SR();r.lang={hi:'hi-IN',pa:'pa-IN',en:'en-IN'}[(window.I18N&&I18N.lang)||'en']||'en-IN';r.interimResults=false;r.maxAlternatives=1;
@@ -1045,7 +1050,7 @@ Object.assign(ACT,{
  remAdd(){const t=($('rmT').value||'').trim(),d=$('rmD').value;if(!t||!d)return toast('Enter what and the date',1);S.rem=S.rem||[];S.rem.push({id:Date.now(),title:t,kind:$('rmK').value,date:d,rep:$('rmR').value,amt:num($('rmA').value)});save();rerender();toast('Reminder added')},
  remDone(id){const r=(S.rem||[]).find(x=>x.id==id);if(r){r.done=true;save();rerender()}},
  remDel(id){S.rem=(S.rem||[]).filter(x=>x.id!=id);save();rerender()},
- setPhone(c,v){S.phones=S.phones||{};S.phones[c]=v.trim();save();rerender()},
+ setPhone(c,v){S.phones=S.phones||{};S.phones[c]=v.trim();save();rerender()},setEmail(c,v){S.emails=S.emails||{};S.emails[c]=v.trim();if(v.trim()&&!emOf(c))toast('That email address does not look right',1);save();rerender()},
  icsDownload(){const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MSME Books//EN'];dueList(90).forEach((x,i)=>{const d=x.date.replace(/-/g,''),nx=addD13(x.date,1).replace(/-/g,''),tt=x.title.replace(/[,;\r\n]/g,' ');
    L.push('BEGIN:VEVENT','UID:msme13-'+d+'-'+i+'@msmebooks','DTSTAMP:'+d+'T000000Z','DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+nx,'SUMMARY:'+tt,'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:'+tt,'END:VALARM','END:VEVENT')});
   L.push('END:VCALENDAR');download('MSME_reminders.ics',L.join('\r\n'),'text/calendar')},
@@ -1208,6 +1213,211 @@ function fixListM(){const b=books(),o=[],A=(t,x,l)=>o.push({t,x,l});
  return o}
 {const _d2=VIEWS.dash;VIEWS.dash=()=>{const L=fixListM();return (L.length?`<div class="card noprint"><h2>Things to fix (${L.length})</h2>${L.map(x=>`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>${x.x}</span><button class="btn sm" data-act="uxTab" data-arg="${x.t}">Go to ${x.l} ▶</button></div>`).join('')}</div>`:'')+_d2()}}
 ACT.uxTab=t=>{tab=t;render()};
+
+/* ===== v1.6 MSME: alerts on opening, overdue EMI / debtors / creditors, backup reminder, auto-prepared debtor reminders ===== */
+const RSD={popup:true,backupDays:7,debtDays:30,credDays:30,autoOn:false,autoAfter:30,autoEvery:7,autoMax:5};
+function RS(){S.rs=Object.assign({},RSD,S.rs||{});return S.rs}
+function credAgeing(b,asOf){
+ const rows=[];
+ S.ledgers.filter(l=>l.group==='CRED').forEach(l=>{
+  let out=-b.L[l.code].net;if(out<=0.005)return;const inv=[],op=l.oc-l.od;
+  if(op>0){const d=new Date(S.cfg.fyStart+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);inv.push({no:'Opening balance',date:d.toISOString().slice(0,10),amt:op})}
+  AV().filter(v=>v.type==='Purchase'&&v.meta&&v.meta.party===l.code).forEach(v=>inv.push({no:v.no,date:v.date,amt:v.meta.total}));
+  inv.sort((a,c)=>a.date<c.date?-1:1);let rem=out;const al=[];
+  for(let i=inv.length-1;i>=0&&rem>0.005;i--){const a=Math.min(rem,inv[i].amt);al.push({no:inv[i].no,date:inv[i].date,amt:a});rem-=a}
+  al.reverse().forEach(a=>rows.push({party:l.name,code:l.code,no:a.no,date:a.date,age:Math.max(0,daysBetween(a.date,asOf)),amt:a.amt}))});
+ return rows}
+function groupBy(rows,min){const by={};rows.filter(r=>r.age>min).forEach(r=>{(by[r.code]=by[r.code]||[]).push(r)});return Object.keys(by).map(c=>{const rs=by[c];return {code:c,party:rs[0].party,rows:rs,tot:rs.reduce((a,r)=>a+r.amt,0),age:Math.max(...rs.map(r=>r.age))}}).sort((a,b)=>b.tot-a.tot)}
+function alertsM(){
+ const rs=RS(),t0=today(),b=books(),asOf=clampDate(t0),A={emi:[],deb:[],cred:[],bak:null,auto:[]};
+ try{A.emi=dueList(5).filter(x=>x.kind==='Loan EMI'&&(x.overdue||daysBetween(t0,x.date)<=3))}catch(e){}
+ A.deb=groupBy(ageing(b,asOf).rows,rs.debtDays);A.cred=groupBy(credAgeing(b,asOf),rs.credDays);
+ let lb='';try{lb=localStorage.getItem('msmebooks_lastbackup')||''}catch(e){}
+ if(S.vouchers.length>0&&(!lb||daysBetween(lb,t0)>=rs.backupDays))A.bak={days:lb?daysBetween(lb,t0):null};
+ if(rs.autoOn){const log=S.remLog||{};A.auto=groupBy(ageing(b,asOf).rows,rs.autoAfter).filter(g=>(phOf(g.code)||emOf(g.code))&&(!log[g.code]||daysBetween(log[g.code],t0)>=rs.autoEvery)).slice(0,rs.autoMax)}
+ return A}
+function popupM(force){
+ const rs=RS();if(!force){if(!rs.popup||S.demo)return;try{if(sessionStorage.getItem('msme_popup')==='1')return;if(localStorage.getItem('msme_pop_off')===today())return}catch(e){}}
+ const A=alertsM(),n=A.emi.length+A.deb.length+A.cred.length+(A.bak?1:0)+A.auto.length;
+ try{sessionStorage.setItem('msme_popup','1')}catch(e){}
+ if(!n&&!force)return;
+ const sec=(t,h)=>h?`<div style="margin:8px 0"><b>${t}</b>${h}</div>`:'';
+ const li=a=>'<ul style="margin:4px 0 0 18px;padding:0">'+a.join('')+'</ul>';
+ let h='';
+ if(A.bak)h+=sec('💾 Back up your data',`<div>${A.bak.days==null?'No backup taken yet.':'Last backup was '+A.bak.days+' days ago.'} <button class="btn sm" onclick="ACT.bakShare();uxPopClose()">Back up now</button></div>`);
+ h+=sec('🏦 Loan instalments / dues',A.emi.length?li(A.emi.map(x=>`<li>${x.overdue?'<b style="color:#b91c1c">OVERDUE</b> ':''}${esc(x.title)} — ${dd(x.date)}${x.amt?' · ₹ '+fmt(x.amt):''}</li>`)):'');
+ h+=sec('📥 Customers overdue (over '+rs.debtDays+' days)',A.deb.length?li(A.deb.slice(0,5).map(g=>`<li>${esc(g.party)} — ₹ ${fmt(g.tot)} (oldest ${g.age} days)</li>`))+(A.deb.length>5?`<div>+ ${A.deb.length-5} more</div>`:''):'');
+ h+=sec('📤 Suppliers to pay (over '+rs.credDays+' days)',A.cred.length?li(A.cred.slice(0,5).map(g=>`<li>${esc(g.party)} — ₹ ${fmt(g.tot)} (oldest ${g.age} days)</li>`))+(A.cred.length>5?`<div>+ ${A.cred.length-5} more</div>`:''):'');
+ h+=sec('📲 Payment reminders ready to send',A.auto.length?`<div>${A.auto.length} customer(s) have crossed your reminder date. <button class="btn sm" onclick="uxPopClose();ACT.rsGo()">Review and send</button></div>`:'');
+ if(!h)h='<p>Nothing needs attention right now. ✔</p>';
+ let d=document.getElementById('uxpop');if(!d){d=document.createElement('div');d.id='uxpop';d.className='tour';document.body.appendChild(d)}
+ d.innerHTML=`<div style="max-height:88vh;overflow:auto"><h3>🔔 Needs your attention</h3>${h}<div style="margin-top:12px"><button class="btn" onclick="uxPopClose()">Close</button> <button class="btn alt" onclick="uxPopClose(1)">Don't show again today</button> <button class="btn alt" onclick="uxPopClose();ACT.rsGo()">Alert settings</button></div></div>`}
+window.uxPopClose=function(off){const d=document.getElementById('uxpop');if(d)d.remove();if(off){try{localStorage.setItem('msme_pop_off',today())}catch(e){}}};
+function t19Rs(){
+ const rs=RS(),A=alertsM(),n=(k,l,u,mn=0)=>`<label style="display:block;margin:6px 0">${l} <input type="number" min="${mn}" style="width:80px" value="${rs[k]}" onchange="ACT.rsSet('${k}',+this.value)"> ${u}</label>`;
+ const qrows=A.auto.map(g=>`<tr><td>${esc(g.party)}</td><td class="n">${fmt(g.tot)}</td><td class="n">${g.age}</td>${contactCells(g.code)}<td>${sendBtns(g.code,g.party,g.rows,true)}</td></tr>`).join('');
+ const noph=groupBy(ageing(books(),clampDate(today())).rows,rs.autoAfter).filter(g=>!phOf(g.code)&&!emOf(g.code));
+ return `<div class="card"><h2>🔔 Alerts and automatic reminders</h2>
+ <label style="display:block;margin:6px 0"><input type="checkbox" style="width:auto;margin-right:8px" ${rs.popup?'checked':''} onchange="ACT.rsSet('popup',this.checked)">Show an alert box when I open the app</label>
+ ${n('backupDays','Remind me to back up every','days',1)}${n('debtDays','Alert when a customer is overdue by more than','days',1)}${n('credDays','Alert when a supplier bill is older than','days',1)}
+ <button class="btn alt" onclick="popupM(1)">Preview the alert box</button></div>
+ <div class="card"><h2>📲 Automatic payment reminders to customers</h2>
+ <label style="display:block;margin:6px 0"><input type="checkbox" style="width:auto;margin-right:8px" ${rs.autoOn?'checked':''} onchange="ACT.rsSet('autoOn',this.checked)">Prepare reminders automatically for overdue customers</label>
+ ${n('autoAfter','Start reminding when the oldest bill is older than','days',1)}${n('autoEvery','Remind again every','days',1)}${n('autoMax','At most this many customers at a time','',1)}
+ <div class="note"><b>How it works:</b> a web app cannot send messages while it is closed. Each time you open it, the app finds the customers who have crossed your date and have a mobile number or an email address, writes the message in the language you have chosen (English, Hindi or Punjabi) and lists them here and in the alert box. You press <b>WhatsApp</b>, <b>Email</b> or <b>SMS</b> for each one — one tap, and the app records the date so the next reminder comes only after the gap you set.</div>
+ ${rs.autoOn?(qrows?`<div class="tw"><table><tr><th>Customer</th><th class="n">₹ due</th><th class="n">Oldest days</th><th>Send</th></tr>${qrows}</table></div>`:'<div class="note">No customer is due for a reminder today.</div>'):''}
+ ${rs.autoOn&&noph.length?`<div class="note bad">${noph.length} overdue customer(s) have no mobile number or email, so no reminder can be prepared: ${noph.slice(0,5).map(g=>esc(g.party)).join(', ')}. Add them in the contact list below, or import a contact file under Import / Export.</div>`:''}</div>${t20Contacts()}`}
+Object.assign(ACT,{rsGo(){T13.sub='rs';tab='tools';render()},rsSet(k,v){RS()[k]=v;save();rerender()},rsLog(c){S.remLog=S.remLog||{};S.remLog[c]=today();save();setTimeout(rerender,300)},
+ remPaid(a){const p=String(a).split('|'),r=(S.rem||[]).find(x=>x.id==p[0]);if(r){r.paid=p[1];save();rerender();toast('Marked paid; next due date set')}}});
+/* new repeating reminders: treat the older occurrences as paid, leave the latest past one for the user to confirm */
+{const _ra=ACT.remAdd;ACT.remAdd=function(){const before=(S.rem||[]).length;_ra.apply(this,arguments);const r=(S.rem||[])[before];if(r&&r.rep&&r.rep!=='none'&&r.date<today()){let d=r.date,prev=null;while(d<today()){prev=d;d=addM13(d,r.rep==='monthly'?1:12)}let p2=r.date,last=null;while(true){const nx=addM13(p2,r.rep==='monthly'?1:12);if(nx>=today())break;last=p2;p2=nx}if(last)r.paid=last;save();rerender()}}}
+setTimeout(()=>{try{popupM()}catch(e){}},900);
+
+/* ===== shared file helpers: read CSV / TSV / Excel (.xlsx) offline; write CSV and .xlsx ===== */
+const FX={
+ unx:s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,d)=>String.fromCharCode(+d)).replace(/&amp;/g,'&'),
+ async inflate(u8){const ds=new DecompressionStream('deflate-raw');const w=ds.writable.getWriter();w.write(u8);w.close();return new Uint8Array(await new Response(ds.readable).arrayBuffer())},
+ unzip(buf){const u=new Uint8Array(buf),dv=new DataView(buf);let e=-1;for(let i=u.length-22;i>=Math.max(0,u.length-66000);i--)if(dv.getUint32(i,true)===0x06054b50){e=i;break}
+  if(e<0)throw new Error('This is not a valid .xlsx file');const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out={};
+  for(let k=0;k<n;k++){if(dv.getUint32(p,true)!==0x02014b50)break;const meth=dv.getUint16(p+10,true),csz=dv.getUint32(p+20,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+   const name=new TextDecoder().decode(u.subarray(p+46,p+46+nl));p+=46+nl+el+cl;const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);out[name]={meth,raw:u.subarray(ds,ds+csz)}}
+  return out},
+ async get(z,n){const f=z[n];if(!f)return null;return new TextDecoder().decode(f.meth===0?f.raw:await FX.inflate(f.raw))},
+ col(r){let n=0;for(const ch of r.replace(/[^A-Z]/gi,'').toUpperCase())n=n*26+ch.charCodeAt(0)-64;return n-1},
+ async xlsx(buf){
+  const z=FX.unzip(buf),ss=[],sx=await FX.get(z,'xl/sharedStrings.xml');
+  if(sx)(sx.match(/<si>[\s\S]*?<\/si>|<si\/>/g)||[]).forEach(s=>ss.push(FX.unx(((s.replace(/<rPh[\s\S]*?<\/rPh>/g,'')).match(/<t[^>]*>[\s\S]*?<\/t>/g)||[]).map(t=>t.replace(/<[^>]+>/g,'')).join(''))));
+  const st=await FX.get(z,'xl/styles.xml'),fm={};
+  if(st){(st.match(/<numFmt [^>]*>/g)||[]).forEach(t=>{const i=t.match(/numFmtId="(\d+)"/),c=t.match(/formatCode="([^"]*)"/);if(i&&c)fm[i[1]]=c[1]})}
+  const xfs=[];if(st){const cx=(st.match(/<cellXfs[\s\S]*?<\/cellXfs>/)||[''])[0];(cx.match(/<xf [^>]*>/g)||[]).forEach(t=>{const m=t.match(/numFmtId="(\d+)"/);xfs.push(m?+m[1]:0)})}
+  const isD=s=>{const id=xfs[s];if(id===undefined)return false;if((id>=14&&id<=22)||(id>=45&&id<=47))return true;const c=fm[id];if(!c)return false;const q=c.replace(/"[^"]*"/g,'').replace(/\[[^\]]*\]/g,'').replace(/\\./g,'');return /[dy]/i.test(q)&&!/^general/i.test(q)};
+  let path='xl/worksheets/sheet1.xml';const wb=await FX.get(z,'xl/workbook.xml'),rl=await FX.get(z,'xl/_rels/workbook.xml.rels');
+  if(wb&&rl){const m=wb.match(/<sheet [^>]*r:id="([^"]+)"/);if(m){const t=(rl.match(new RegExp('<Relationship [^>]*Id="'+m[1]+'"[^>]*>'))||[''])[0].match(/Target="([^"]+)"/);if(t)path=t[1].replace(/^\//,'');if(t&&!/^xl\//.test(path))path='xl/'+path}}
+  const sh=await FX.get(z,path);if(!sh)throw new Error('The first sheet could not be read');
+  const rows=[];(sh.match(/<row[ >][\s\S]*?<\/row>/g)||[]).forEach(r=>{const out=[];(r.match(/<c [^>]*?(?:\/>|>[\s\S]*?<\/c>)/g)||[]).forEach(c=>{
+   const a=c.match(/ r="([A-Z]+)\d+"/),t=(c.match(/ t="(\w+)"/)||[])[1],s=(c.match(/ s="(\d+)"/)||[])[1],v=(c.match(/<v>([\s\S]*?)<\/v>/)||[])[1];let val='';
+   if(t==='s')val=ss[+v]||'';else if(t==='inlineStr')val=FX.unx((c.match(/<t[^>]*>[\s\S]*?<\/t>/g)||[]).map(x=>x.replace(/<[^>]+>/g,'')).join(''));else if(v!==undefined){val=FX.unx(v);if(t!=='str'&&t!=='b'&&t!=='e'&&isFinite(+val)&&s!==undefined&&isD(+s)&&+val>20000&&+val<80000)val=new Date(Date.UTC(1899,11,30)+(+val)*864e5).toISOString().slice(0,10)}
+   if(a)out[FX.col(a[1])]=val});for(let i=0;i<out.length;i++)if(out[i]===undefined)out[i]='';if(out.some(x=>String(x).trim()!==''))rows.push(out)});
+  return rows},
+ split(line,d){const o=[];let cur='',q=false;for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'){if(q&&line[i+1]==='"'){cur+='"';i++}else q=!q}else if(ch===d&&!q){o.push(cur);cur=''}else cur+=ch}o.push(cur);return o.map(x=>x.trim())},
+ csv(text){text=text.replace(/^﻿/,'');const lines=text.split(/\r?\n/).filter(l=>l.trim());if(!lines.length)return [];
+  const cnt=c=>lines.filter(l=>l.includes(c)).length;const d=cnt('\t')>=lines.length/2?'\t':cnt(';')>cnt(',')&&cnt(';')>=lines.length/2?';':cnt('|')>=lines.length/2&&!cnt(',')?'|':',';return lines.map(l=>FX.split(l,d))},
+ /* file -> {rows, text}; text is tab-separated so existing parsers keep working */
+ async read(file){
+  const head=new Uint8Array(await file.slice(0,4).arrayBuffer());let rows;
+  if(head[0]===0x50&&head[1]===0x4b)rows=await FX.xlsx(await file.arrayBuffer());
+  else if(head[0]===0xD0&&head[1]===0xCF)throw new Error('This is an old .xls file. Open it in Excel and use Save As → .xlsx or .csv, then choose it again.');
+  else rows=FX.csv(await file.text());
+  if(!rows.length)throw new Error('The file is empty');
+  return {rows,text:rows.map(r=>r.map(c=>String(c).replace(/[\t\r\n]+/g,' ')).join('\t')).join('\n')}},
+ csvOut(rows){return '﻿'+rows.map(r=>r.map(c=>{c=c==null?'':String(c);return /[",\n\r]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(',')).join('\r\n')},
+ crc(u8){if(!FX._t){FX._t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;FX._t[n]=c>>>0}}let c=0xFFFFFFFF;for(let i=0;i<u8.length;i++)c=FX._t[(c^u8[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0},
+ colL(i){let s='';i++;while(i>0){const m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26)}return s},
+ esc:s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''),
+ /* sheets: [{name, rows:[[...]]}] -> Blob (.xlsx, stored without compression) */
+ make(sheets){const enc=new TextEncoder(),files=[];const add=(n,t)=>files.push({n,d:enc.encode(t)});
+  const names=sheets.map((s,i)=>(s.name||'Sheet'+(i+1)).replace(/[\[\]:*?\/\\]/g,' ').slice(0,31));
+  add('[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+sheets.map((s,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')+'</Types>');
+  add('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
+  add('xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'+names.map((n,i)=>`<sheet name="${FX.esc(n)}" sheetId="${i+1}" r:id="rId${i+1}"/>`).join('')+'</sheets></workbook>');
+  add('xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+sheets.map((s,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')+'</Relationships>');
+  sheets.forEach((s,i)=>add(`xl/worksheets/sheet${i+1}.xml`,'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+s.rows.map((r,ri)=>`<row r="${ri+1}">`+r.map((c,ci)=>{const ref=FX.colL(ci)+(ri+1);if(c===null||c===undefined||c==='')return '';return typeof c==='number'&&isFinite(c)?`<c r="${ref}"><v>${c}</v></c>`:`<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${FX.esc(c)}</t></is></c>`}).join('')+'</row>').join('')+'</sheetData></worksheet>'));
+  const parts=[],cd=[];let off=0;const u16=v=>[v&255,v>>8&255],u32=v=>[v&255,v>>8&255,v>>16&255,v>>>24&255];
+  files.forEach(f=>{const nm=enc.encode(f.n),crc=FX.crc(f.d);const lh=new Uint8Array([0x50,0x4b,3,4,20,0,0,0,0,0,0,0,0,0,...u32(crc),...u32(f.d.length),...u32(f.d.length),...u16(nm.length),0,0]);parts.push(lh,nm,f.d);
+   cd.push(new Uint8Array([0x50,0x4b,1,2,20,0,20,0,0,0,0,0,0,0,0,0,...u32(crc),...u32(f.d.length),...u32(f.d.length),...u16(nm.length),0,0,0,0,0,0,0,0,0,0,0,0,...u32(off)]),nm);off+=lh.length+nm.length+f.d.length});
+  const cds=cd.reduce((a,b)=>a+b.length,0);parts.push(...cd,new Uint8Array([0x50,0x4b,5,6,0,0,0,0,...u16(files.length),...u16(files.length),...u32(cds),...u32(off),0,0]));
+  return new Blob(parts,{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})},
+ save(name,blobOrText,type){const b=blobOrText instanceof Blob?blobOrText:new Blob([blobOrText],{type:type||'text/csv'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+};
+
+FX.SAMPLES={
+ tb:{name:'Sample_Trial_Balance',rows:[["Particulars", "Debit", "Credit"], ["Capital Account", "", 420000.0], ["Reserves & Surplus", "", 500000.0], ["Term Loan - SBI", "", 1500000.0], ["Cash Credit - SBI", "", 1800000.0], ["Unsecured Loan from Promoter", "", 300000.0], ["Sundry Creditors", "", 900000.0], ["Outstanding Expenses", "", 120000.0], ["GST Payable", "", 60000.0], ["Sales - Domestic", "", 12000000.0], ["Interest Received", "", 40000.0], ["Plant & Machinery", 3800000.0, ""], ["Furniture & Fixtures", 150000.0, ""], ["Sundry Debtors", 1900000.0, ""], ["Advances to Suppliers", 200000.0, ""], ["Security Deposit Paid", 100000.0, ""], ["Cash in Hand", 50000.0, ""], ["HDFC Bank A/c", 250000.0, ""], ["Purchase of Raw Material", 7000000.0, ""], ["Opening Stock", 900000.0, ""], ["Wages", 900000.0, ""], ["Electricity Charges", 400000.0, ""], ["Factory Expenses", 250000.0, ""], ["Office & Admin Expenses", 800000.0, ""], ["Depreciation", 400000.0, ""], ["Interest on Term Loan", 190000.0, ""], ["Interest on Cash Credit", 230000.0, ""], ["Provision for Income Tax", 120000.0, ""], ["Raw Material Stock (closing)", 600000.0, ""], ["Finished Goods - Closing Stock", 800000.0, ""]]},
+ stmt:{name:'Sample_Bank_Statement',rows:[["Date", "Narration", "Debit", "Credit", "Balance"], ["01/10/2026", "NEFT-ABC INDUSTRIES", "", 250000.0, 670000.0], ["03/10/2026", "CHQ 004512 TO STEEL TRADERS", 180000.0, "", 490000.0], ["05/10/2026", "TERM LOAN EMI SBI", 23072.0, "", 466928.0], ["06/10/2026", "RTGS-NORTHERN AGRO", "", 420000.0, 886928.0], ["09/10/2026", "SALARY OCT", 160000.0, "", 726928.0], ["12/10/2026", "UPI-RAMESH TRADERS", "", 38500.0, 765428.0], ["14/10/2026", "CHQ RETURN UNPAID 004398 - INSUFFICIENT FUNDS", "", 95000.0, 860428.0], ["15/10/2026", "CHQ RETURN CHARGES", 590.0, "", 859838.0], ["18/10/2026", "NEFT-GUPTA HARDWARE", "", 100000.0, 959838.0], ["22/10/2026", "ELECTRICITY BILL", 64000.0, "", 895838.0], ["25/10/2026", "CASH DEPOSIT", "", 150000.0, 1045838.0], ["28/10/2026", "GST PAYMENT", 54000.0, "", 991838.0], ["02/11/2026", "NEFT-ABC INDUSTRIES", "", 300000.0, 1291838.0], ["04/11/2026", "CHQ 004530 TO RM SUPPLIER", 210000.0, "", 1081838.0], ["05/11/2026", "TERM LOAN EMI SBI", 23072.0, "", 1058766.0], ["09/11/2026", "RTGS-NORTHERN AGRO", "", 500000.0, 1558766.0], ["13/11/2026", "SALARY NOV", 162000.0, "", 1396766.0], ["16/11/2026", "UPI-SHARMA STORES", "", 47200.0, 1443966.0], ["19/11/2026", "CASH DEPOSIT", "", 200000.0, 1643966.0], ["21/11/2026", "ELECTRICITY BILL", 58000.0, "", 1585966.0], ["25/11/2026", "NEFT-PATEL AGENCIES", "", 125000.0, 1710966.0], ["27/11/2026", "GST PAYMENT", 49000.0, "", 1661966.0], ["02/12/2026", "TERM LOAN EMI SBI", 23072.0, "", 1638894.0], ["05/12/2026", "RTGS-NORTHERN AGRO", "", 350000.0, 1988894.0], ["07/12/2026", "CHQ 004561 TO STEEL TRADERS", 240000.0, "", 1748894.0], ["09/12/2026", "CHQ RETURN UNPAID 004470 - FUNDS INSUFFICIENT", "", 60000.0, 1808894.0], ["11/12/2026", "SALARY DEC", 165000.0, "", 1643894.0], ["14/12/2026", "UPI-KUMAR WHOLESALE", "", 41800.0, 1685694.0], ["19/12/2026", "NEFT-ABC INDUSTRIES", "", 275000.0, 1960694.0]]},
+ contacts:{name:'Sample_Contacts',rows:[['Code','Name','Mobile','Email'],['2303','Gupta Hardware Stores','9876543210','accounts@guptahardware.example'],['','Ramesh Traders','9812345678','ramesh@example.com'],['1402','Steel Traders','','steel@example.com']]},
+ mstmt:{name:'Sample_Bank_Statement',rows:[['Date','Narration','Withdrawal','Deposit','Balance'],['03/12/2026','NEFT-CUSTOMER PAYMENT','',50000,''],['05/12/2026','CHQ 004512 TO SUPPLIER',25000,'',''],['06/12/2026','BANK CHARGES',590,'',''],['08/12/2026','INTEREST CREDIT','',1200,'']]}
+};
+FX.sample=function(k,f){const s=FX.SAMPLES[k];if(f==='xlsx')FX.save(s.name+'.xlsx',FX.make([{name:'Sheet1',rows:s.rows}]));else FX.save(s.name+'.csv',FX.csvOut(s.rows))};
+FX.sbtn=function(k){return `<div style="margin:6px 0"><small>Not sure of the format? Download a sample, replace the figures with yours and upload it:</small> <button class="btn sm alt" onclick="FX.sample('${k}','xlsx')">Sample Excel</button> <button class="btn sm alt" onclick="FX.sample('${k}','csv')">Sample CSV</button></div>`};
+
+/* ===== v1.7 MSME: contacts (mobile + email), file import (CSV / Excel), bank-statement matching, data export ===== */
+const IMP={msg:'',stm:null,bank:'',cmsg:''};
+function t20Contacts(){
+ const b=books(),L=S.ledgers.filter(l=>l.group==='DEBT'||l.group==='CRED').map(l=>({l,out:Math.abs((b.L[l.code]||{}).net||0)})).sort((a,c)=>c.out-a.out);
+ const miss=L.filter(x=>x.out>0.005&&!phOf(x.l.code)&&!emOf(x.l.code)).length;
+ return `<div class="card"><h2>📇 Customer and supplier contacts</h2><div class="note" style="margin-top:0">Enter a mobile number, an email address or both for each party. Reminders use whichever you have saved. ${miss?'<b>'+miss+' party(ies) with a balance have neither.</b>':''} Many contacts? Import them from Excel or CSV under <button class="btn sm alt" data-act="t13go" data-arg="imp">Import / Export</button>.</div>
+ <div class="tw"><table><tr><th>Party</th><th>Type</th><th class="n">Balance ₹</th><th>Mobile</th><th>Email</th></tr>${L.map(x=>`<tr><td>${esc(x.l.name)}</td><td>${x.l.group==='DEBT'?'Customer':'Supplier'}</td><td class="n">${fmt(x.out)}</td>${contactCells(x.l.code)}</tr>`).join('')||'<tr><td colspan=5>No customers or suppliers yet.</td></tr>'}</table></div></div>`}
+const nrm=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+function hdrFind(rows,tests,max){for(let i=0;i<Math.min(rows.length,max||15);i++){const h=rows[i].map(x=>String(x).toLowerCase().trim());const ix=tests.map(re=>h.findIndex(x=>re.test(x)));if(ix.filter(k=>k>=0).length>=Math.min(2,tests.length)&&ix[0]>=-1)return {r:i,ix}}return null}
+async function impFile(el,kind){
+ const f=el.files[0];if(!f)return;el.value='';
+ try{const t=await FX.read(f);if(kind==='contacts')impContacts(t.rows);else impStmt(t.rows)}catch(e){toast(e.message||'Could not read the file',1);if(kind==='contacts')IMP.cmsg=e.message;rerender()}}
+function impContacts(rows){
+ const h=hdrFind(rows,[/^(code|ledger code|party code|a\/c no|id)$/,/name|party|customer|supplier|ledger|particulars/,/mobile|phone|whatsapp|contact|cell/,/e-?mail|mail/]);
+ if(!h)throw new Error('Could not find the columns. The first row should have headings such as Name, Mobile and Email (Code is optional).');
+ const [ic,inm,iph,iem]=h.ix;if(inm<0&&ic<0)throw new Error('A Name or Code column is needed');
+ const mk=document.getElementById('impNew'),mode=mk?mk.value:'none';let up=0,nw=0,nf=[];S.phones=S.phones||{};S.emails=S.emails||{};
+ rows.slice(h.r+1).forEach(r=>{const code=ic>=0?String(r[ic]||'').trim():'',nm=inm>=0?String(r[inm]||'').trim():'',ph=iph>=0?String(r[iph]||'').trim():'',em=iem>=0?String(r[iem]||'').trim():'';if(!code&&!nm)return;if(!ph&&!em)return;
+  let l=S.ledgers.find(x=>(x.group==='DEBT'||x.group==='CRED')&&((code&&x.code===code)||(nm&&nrm(x.name)===nrm(nm))));
+  if(!l){if(mode==='none'||!nm){nf.push(nm||code);return}let n=1,c;const pre=mode==='DEBT'?'D':'S';do{c=pre+String(n++).padStart(3,'0')}while(S.ledgers.some(x=>x.code===c));l={code:c,name:nm,group:mode,sub:'',od:0,oc:0};S.ledgers.push(l);nw++}
+  if(ph){const d=ph.replace(/[^\d+]/g,'').replace(/^\+/,'');S.phones[l.code]=d.length>10&&d.startsWith('0')?d.slice(1):d}
+  if(em)S.emails[l.code]=em.split(/[;, ]+/)[0];up++});
+ save();IMP.cmsg=`${up} contact(s) saved${nw?' ('+nw+' new party ledgers created with zero balance)':''}.${nf.length?' Not found in your ledgers: '+nf.slice(0,8).join(', ')+(nf.length>8?' …':''):''}`;rerender();toast('Contacts imported')}
+/* ---- bank statement: parse and match to books ---- */
+function pDt(x){x=String(x||'').trim();let m;const MO={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+ if(m=x.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))return m[1]+'-'+m[2].padStart(2,'0')+'-'+m[3].padStart(2,'0');
+ if(m=x.match(/^(\d{1,2})[\/\-. ](\d{1,2})[\/\-. ](\d{2,4})/)){let y=m[3];if(y.length===2)y='20'+y;return y+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0')}
+ if(m=x.match(/^(\d{1,2})[\/\-. ]([A-Za-z]{3})[a-z]*[\/\-. ,]*(\d{2,4})/)){let y=m[3];if(y.length===2)y='20'+y;const mo=MO[m[2].toLowerCase()];if(mo)return y+'-'+String(mo).padStart(2,'0')+'-'+m[1].padStart(2,'0')}return ''}
+function pNum(x){if(typeof x==='number')return x;x=String(x||'').trim();if(!x||x==='-')return 0;const neg=/\(.*\)|dr$/i.test(x)&&/\(/.test(x);const v=parseFloat(x.replace(/[^\d.\-]/g,''));return isFinite(v)?(neg?-v:v):0}
+function impStmt(rows){
+ let hi=-1,H;for(let i=0;i<Math.min(rows.length,25);i++){const h=rows[i].map(x=>String(x).toLowerCase());if(h.some(x=>/date/.test(x))&&h.some(x=>/debit|withdraw|credit|deposit|amount/.test(x))){hi=i;H=h;break}}
+ if(hi<0)throw new Error('Could not find the heading row. The statement needs Date, Debit (or Withdrawal) and Credit (or Deposit) columns.');
+ const ix=re=>H.findIndex(x=>re.test(x));const iD=ix(/date/),iN=ix(/narr|descr|particular|remark|details/),iDr=ix(/debit|withdraw|dr\b/),iCr=ix(/credit|deposit|cr\b/),iB=ix(/balance/);
+ if(iDr<0||iCr<0)throw new Error('Separate Debit/Withdrawal and Credit/Deposit columns are needed');
+ const tx=[];let bal=null;rows.slice(hi+1).forEach(r=>{const d=pDt(r[iD]);if(!d)return;const dr=Math.abs(pNum(r[iDr])),cr=Math.abs(pNum(r[iCr]));if(dr<0.005&&cr<0.005)return;tx.push({d,n:String(r[iN>=0?iN:1]||'').slice(0,60),dr,cr});if(iB>=0&&String(r[iB]).trim()!=='')bal=pNum(r[iB])});
+ if(!tx.length)throw new Error('No dated transactions found');tx.sort((a,c)=>a.d<c.d?-1:a.d>c.d?1:0);
+ IMP.stm={tx,bal,file:rows.length};stmMatch();rerender();toast('Statement read: '+tx.length+' rows')}
+function stmMatch(){
+ const S0=IMP.stm;if(!S0)return;const led=S.brs.ledger||IMP.bank;S0.led=led;if(!led){S0.res=null;return}
+ const from=S0.tx[0].d,to=S0.tx[S0.tx.length-1].d,day=d=>Date.parse(d+'T00:00:00Z')/864e5;
+ const bk=[];AV().forEach(v=>(v.lines||[]).forEach(l=>{if(l.code===led&&v.date>=addD(from,-10)){const a=l.dr>0?l.dr:l.cr;if(a>0.005)bk.push({v,no:v.no,date:v.date,amt:a,side:l.dr>0?'dr':'cr',narr:v.narr||v.type,used:false})}}));
+ const un=[];S0.tx.forEach(t=>{const side=t.cr>0?'dr':'cr',a=t.cr>0?t.cr:t.dr;let best=null,bd=1e9;bk.forEach(k=>{if(k.used||k.side!==side||Math.abs(k.amt-a)>0.005)return;const dd_=Math.abs(day(k.date)-day(t.d));if(dd_<=12&&dd_<bd){bd=dd_;best=k}});if(best)best.used=true;else un.push({t,a,side})});
+ S0.res={matched:bk.filter(k=>k.used).length,bookOpen:bk.filter(k=>!k.used),bankOnly:un,from,to}}
+function addD(d,n){const x=new Date(d+'T00:00:00Z');x.setUTCDate(x.getUTCDate()+n);return x.toISOString().slice(0,10)}
+function applyStm(){const S0=IMP.stm;if(!S0||!S0.res)return toast('Choose the bank ledger first',1);
+ S.brs.ledger=S0.led;if(S0.bal!==null)S.brs.passbook=r2(S0.bal);S.brs.items=S.brs.items.filter(x=>!x.auto);
+ S0.res.bookOpen.forEach(k=>S.brs.items.push({t:k.side==='dr'?'D':'I',ref:(k.no+' '+(k.narr||'')).slice(0,60)+' ('+dd(k.date)+')',amt:r2(k.amt),auto:1}));
+ S0.res.bankOnly.forEach(u=>S.brs.items.push({t:u.side==='dr'?'C':'B',ref:(u.t.n||'Bank entry')+' ('+dd(u.t.d)+')',amt:r2(u.a),auto:1}));
+ save();const br=brsCalc(books());toast('Reconciliation updated');UI.cmp='brs';tab='comp';try{render()}catch(e){rerender()};return br}
+function t20Imp(){
+ const st=IMP.stm,r=st&&st.res,bankOpts=S.ledgers.filter(l=>l.group==='CASH');
+ const stm=st?`<div class="note ${r?'ok':''}">Read <b>${st.tx.length}</b> rows (${dd(st.tx[0].d)} to ${dd(st.tx[st.tx.length-1].d)})${st.bal!==null?'; closing balance in file ₹ '+fmt(st.bal):''}.</div>
+ <div class="row3">${field('Bank ledger in your books',`<select onchange="IMP.bank=this.value;S.brs.ledger=this.value;save();stmMatch();rerender()"><option value="">- select -</option>${bankOpts.map(l=>`<option value="${esc(l.code)}" ${l.code===(S.brs.ledger||IMP.bank)?'selected':''}>${esc(l.code+' - '+l.name)}</option>`).join('')}</select>`)}</div>
+ ${r?`<p>Matched with your books: <b>${r.matched}</b>. In your books but not in the statement: <b>${r.bookOpen.length}</b> (cheques not yet cleared). In the statement but not in your books: <b>${r.bankOnly.length}</b> (charges, interest, direct receipts).</p>
+ ${r.bankOnly.length?`<div class="tw"><table><tr><th>Date</th><th>Statement entry (not in books)</th><th class="n">Debit</th><th class="n">Credit</th></tr>${r.bankOnly.slice(0,15).map(u=>`<tr><td>${dd(u.t.d)}</td><td>${esc(u.t.n)}</td><td class="n">${u.t.dr?fmt(u.t.dr):''}</td><td class="n">${u.t.cr?fmt(u.t.cr):''}</td></tr>`).join('')}</table></div>${r.bankOnly.length>15?'<small>+ '+(r.bankOnly.length-15)+' more</small>':''}`:''}
+ <button class="btn" onclick="applyStm()">Fill the bank reconciliation with these differences</button><div class="note">Matching is by amount (same side) and a date within 12 days. Nothing is posted to your books; only the Bank Reconciliation statement is filled. Check it, then record any charges or interest as vouchers.</div>`:'<div class="note bad">Choose the bank ledger to match against.</div>'}`:'';
+ const ex=[['Ledgers & contacts'],['Vouchers'],['Customers outstanding'],['Suppliers outstanding']];
+ return `<div class="card"><h2>📥 Import contacts (Excel or CSV)</h2><p>File with columns <b>Name</b>, <b>Mobile</b>, <b>Email</b> (and optionally <b>Code</b>). Parties are matched by code or exact name.</p>
+ <div class="row3">${field('If a name is not in your ledgers',`<select id="impNew"><option value="none">Skip it</option><option value="DEBT">Create as customer</option><option value="CRED">Create as supplier</option></select>`)}</div>
+ ${FX.sbtn('contacts')}<label class="btn" style="display:inline-block">Choose Excel / CSV file<input type="file" accept=".xlsx,.csv,.tsv,.txt" style="display:none" onchange="impFile(this,'contacts')"></label>
+ ${IMP.cmsg?`<div class="note ok">${esc(IMP.cmsg)}</div>`:''}<div class="note">Excel files must be .xlsx (older .xls: open in Excel → Save As .xlsx or .csv). Only the first sheet is read. Everything stays on your phone.</div></div>
+ <div class="card"><h2>🏦 Import bank statement and reconcile</h2><p>Download the statement from net-banking as Excel or CSV (Date, Narration, Debit/Withdrawal, Credit/Deposit, Balance). The app compares it with your bank ledger and prepares the Bank Reconciliation.</p>
+ ${FX.sbtn('mstmt')}<label class="btn" style="display:inline-block">Choose statement file<input type="file" accept=".xlsx,.csv,.tsv,.txt" style="display:none" onchange="impFile(this,'stmt')"></label>${stm}</div>
+ <div class="card"><h2>📤 Export your data (Excel / CSV)</h2><p>Take a copy of your records in a form you can open in Excel or Google Sheets.</p>
+ <button class="btn" onclick="expXlsx()">Download everything as one Excel file (.xlsx)</button>
+ <div style="margin-top:8px">${ex.map((e,i)=>`<button class="btn sm alt" onclick="expCsv(${i})">${e[0]} (.csv)</button>`).join(' ')}</div>
+ <div class="note">The Excel file has separate sheets: Ledgers & contacts, Vouchers, Customers outstanding, Suppliers outstanding, and Trial balance. This is a readable copy. To restore the app itself, use the <b>.json backup</b> under Backup & install — Excel/CSV files cannot be restored into the app.</div></div>`}
+function expSheets(){
+ const b=books(),t0=clampDate(today());
+ const led=[['Code','Name','Group','Opening Dr','Opening Cr','Closing balance (Dr+/Cr-)','Mobile','Email']].concat(S.ledgers.map(l=>[l.code,l.name,l.group,num(l.od),num(l.oc),r2((b.L[l.code]||{}).net||0),(S.phones||{})[l.code]||'',(S.emails||{})[l.code]||'']));
+ const vo=[['Date','Voucher no','Type','Narration','Ledger code','Ledger name','Debit','Credit','Status']];const nm=c=>(S.ledgers.find(l=>l.code===c)||{}).name||c;
+ S.vouchers.slice().sort((a,c)=>a.date<c.date?-1:a.date>c.date?1:0).forEach(v=>(v.lines||[]).forEach(l=>vo.push([v.date,v.no,v.type,v.narr||'',l.code,nm(l.code),num(l.dr),num(l.cr),v.status||'Approved'])));
+ const dg=[['Customer','Invoice','Invoice date','Age (days)','Outstanding ₹']].concat(ageing(b,t0).rows.map(r=>[r.party,r.no,r.date,r.age,r2(r.amt)]));
+ const cg=[['Supplier','Bill','Bill date','Age (days)','Payable ₹']].concat(credAgeing(b,t0).map(r=>[r.party,r.no,r.date,r.age,r2(r.amt)]));
+ const tb=[['Code','Name','Group','Closing Dr','Closing Cr']].concat(S.ledgers.map(l=>{const n=(b.L[l.code]||{}).net||0;return [l.code,l.name,l.group,n>0?r2(n):'',n<0?r2(-n):'']}));
+ return [{name:'Ledgers & contacts',rows:led},{name:'Vouchers',rows:vo},{name:'Customers outstanding',rows:dg},{name:'Suppliers outstanding',rows:cg},{name:'Trial balance',rows:tb}]}
+function expXlsx(){try{const f='MSMEBooks_data_'+today()+'.xlsx';FX.save(f,FX.make(expSheets()));toast('Excel file downloaded')}catch(e){toast('Could not create the Excel file',1)}}
+function expCsv(i){const sh=expSheets()[i<2?i:i],names=['Ledgers_contacts','Vouchers','Customers_outstanding','Suppliers_outstanding'];FX.save('MSMEBooks_'+names[i]+'_'+today()+'.csv',FX.csvOut(sh.rows));toast('CSV downloaded')}
+window.IMP=IMP;window.impFile=impFile;window.stmMatch=stmMatch;window.applyStm=applyStm;window.expXlsx=expXlsx;window.expCsv=expCsv;
 
 /* ===== Shared language layer: English / हिन्दी / ਪੰਜਾਬੀ ===== */
 (function(){
@@ -1695,7 +1905,8 @@ I18N.PACK=P;
 window.HELP_CFG={
  key:'msmebooks',name:'MSME Books & Bank Pack',version:APP_VERSION,date:APP_DATE,versionUrl:'msme-books-version.json',
  byline:'Developed by Anil Sharma, Former General Manager, Central Bank of India.',email:'anilrajhor@gmail.com',
- changelog:[{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ changelog:[{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ context:()=>{const b=books();return 'Cash & bank '+fmt(b.cash)+'; debtors '+fmt(b.debt)+'; creditors '+fmt(b.cred)+'; closing stock '+fmt(b.closeStock)+' (rupees).'},
  getTab:()=>tab,goTab:t=>{tab=t;render()},
  guide:{
  dash:{title:'Dashboard — your business at a glance',intro:'This is the home screen. It shows the main figures from your books. <b>Demo data is loaded</b> so you can explore safely; erase it when you are ready to enter your own business.',
@@ -1803,7 +2014,7 @@ if(window.I18N&&I18N.PACK){['hi','pa'].forEach(l=>{if(I18N.PACK[l])merge(I18N.PA
 (function(){
 const C=window.HELP_CFG;if(!C)return;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const H={open:false,pane:'screen',step:0,read:false,q:'',ans:null,voiceURI:'',rate:0.95};
+const H={open:false,pane:'screen',step:0,read:false,q:'',ans:null,voiceURI:'',rate:0.95,ai:{busy:false,out:'',err:'',ctx:false}};
 try{const t=JSON.parse(localStorage.getItem(C.key+'_help')||'{}');if(t.voiceURI)H.voiceURI=t.voiceURI;if(t.rate)H.rate=t.rate;if(t.step)H.step=Math.min(t.step,C.tour.length-1)}catch(e){}
 const saveH=()=>{try{localStorage.setItem(C.key+'_help',JSON.stringify({voiceURI:H.voiceURI,rate:H.rate,step:H.step}))}catch(e){}};
 /* ---------- styles & DOM ---------- */
@@ -1868,12 +2079,32 @@ function paneTour(){
  <h3 style="margin:4px 0">${esc(s.title)}</h3><p style="margin:4px 0">${s.text}</p>${s.try?`<div class="tip">👉 <b>Try this:</b> ${s.try}</div>`:''}
  <label style="font-size:12.5px"><input type="checkbox" id="hRead" ${H.read?'checked':''}> Read each lesson aloud</label>`;
 }
+const aiKey=()=>{try{return localStorage.getItem(C.key+'_aikey')||''}catch(e){return ''}};
 function paneAsk(){
+ const key=aiKey(),A=H.ai;
+ const aiBox=key?`<div class="ans" style="background:#eef2ff"><b>🤖 Ask AI</b> <small>(online, uses your own key)</small><br><label style="font-size:12.5px"><input type="checkbox" id="hCtx" style="width:auto;margin-right:6px" ${A.ctx?'checked':''}>Also send a short summary of my figures (off by default)</label><br><button class="hbtn am" data-h="askai" ${A.busy?'disabled':''}>${A.busy?'Thinking…':'Ask AI this question'}</button> <button class="hbtn alt" data-h="aikeydel">Remove key</button>${A.err?`<div style="color:#b91c1c;margin-top:6px">${esc(A.err)}</div>`:''}${A.out?`<div style="margin-top:8px;white-space:pre-wrap">${esc(A.out)}</div>`:''}</div>`
+ :`<details style="margin-top:8px"><summary><b>🤖 Ask AI (optional, online)</b></summary><div style="font-size:12.5px;margin-top:6px">For questions the built-in help cannot answer. It needs internet and <b>your own Anthropic API key</b> (console.anthropic.com). Your question and the help text of the current screen are sent to Anthropic. Your books and figures are <b>not</b> sent unless you tick the box each time. The key is saved only on this phone — use a key with a small spend limit.<br><input type="password" id="hKey" placeholder="Paste API key" style="width:100%;margin-top:6px"><label><input type="checkbox" id="hOk" style="width:auto;margin-right:6px">I understand and agree to send my question to Anthropic</label><br><button class="hbtn am" data-h="aikeysave">Save key</button></div></details>`;
  return `<div style="display:flex;gap:6px;margin-top:6px"><input type="text" id="hQ" placeholder="Type your question, e.g. how do I record a sale?" value="${esc(H.q)}"><button class="hbtn am" data-h="ask">Ask</button></div>
  <div>${C.suggest.map(s=>`<span class="chip" data-h="sug" data-a="${esc(s)}">${esc(s)}</span>`).join('')}</div>
- ${H.ans?H.ans.map(a=>`<div class="ans">${a}</div>`).join(''):''}
- <div style="font-size:11.5px;color:#5d6785;margin-top:8px">Ask Help answers from the knowledge built into this app, so it works offline. It is not a live chat AI — for anything unusual, contact the developer.</div>`;
+ ${H.ans?H.ans.map(a=>`<div class="ans">${a}</div>`).join(''):''}${aiBox}
+ <div style="font-size:11.5px;color:#5d6785;margin-top:8px">The first answer comes from the knowledge built into this app, so it works offline. The optional AI answer can be wrong — check important points with your CA or bank.</div>`;
 }
+const plainTxt=h=>String(h).replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+async function askAI(){
+ const key=aiKey(),A=H.ai,q=(($q()&&$q().value)||H.q||'').trim();if(!q){A.err='Type your question first.';return renderBox()}
+ H.q=q;A.busy=true;A.err='';A.out='';renderBox();
+ const ql=q.toLowerCase(),toks=ql.split(/[^\p{L}\p{N}]+/u).filter(w=>w.length>2&&!STOP.has(w));
+ const top=C.kb.map(e=>({e,s:e.k.reduce((a,k)=>a+(ql.includes(k)?3:0)+(toks.some(t=>k.includes(t))?1:0),0)})).sort((a,b)=>b.s-a.s).slice(0,6).filter(x=>x.s>0).map(x=>x.e.t+': '+plainTxt(x.e.a));
+ let scr='';try{scr=plainTxt(guideText(guideObj())).slice(0,3000)}catch(e){}
+ let ctx='';if(A.ctx&&C.context){try{ctx=C.context()}catch(e){}}
+ const sys='You are the help assistant inside "'+C.name+'", an offline app for Indian MSMEs and bankers by Anil Sharma (former General Manager, Central Bank of India). Answer in the same language as the question (English, Hindi or Punjabi), in short practical steps. Use the reference text about the app; if it does not cover the question, say so and give general guidance without inventing app features. You are not a lawyer, CA or licensed financial adviser; for tax, legal or credit decisions advise confirming with a professional or the bank.\n\nAPP REFERENCE:\n'+top.join('\n')+'\n\nCURRENT SCREEN HELP:\n'+scr+(ctx?'\n\nUSER FIGURES (summary, shared by the user):\n'+ctx:'');
+ try{const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),40000);
+  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',signal:ac.signal,headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:700,system:sys,messages:[{role:'user',content:q}]})});
+  clearTimeout(tm);const j=await r.json();
+  if(!r.ok)throw new Error(j&&j.error&&j.error.message?j.error.message:('Error '+r.status));
+  A.out=(j.content||[]).map(c=>c.text||'').join('\n').trim()||'No answer received.'}
+ catch(e){A.err=(e&&e.name==='AbortError')?'It took too long. Check your internet and try again.':'Could not get an AI answer ('+(e&&e.message?e.message:'network error')+'). Check internet and the key.'}
+ A.busy=false;renderBox();const el=$q();if(el)el.value=H.q}
 function paneAbout(){
  const vs=voices().filter(v=>/^(en|hi|pa)/i.test(v.lang));
  return `<h3 style="margin:6px 0">${esc(C.name)}</h3><p style="margin:2px 0"><b>Version ${esc(C.version)}</b> · released ${esc(C.date)}</p>
@@ -1921,6 +2152,9 @@ box.addEventListener('click',e=>{
  else if(a==='go')gotoStep(false);
  else if(a==='readstep'){const s=C.tour[H.step];speak(s.title+'. '+s.text+(s.try?' Try this: '+s.try:''))}
  else if(a==='ask'){H.q=$q().value;H.ans=answer(H.q);renderBox();const el=document.getElementById('hQ');if(el)el.value=H.q}
+ else if(a==='askai')askAI();
+ else if(a==='aikeysave'){const k=(document.getElementById('hKey')||{}).value||'',ok=(document.getElementById('hOk')||{}).checked;if(!k.trim()||!ok){H.ai.err='Paste the key and tick the agreement box.';renderBox();return}try{localStorage.setItem(C.key+'_aikey',k.trim())}catch(e){}H.ai.err='';renderBox()}
+ else if(a==='aikeydel'){try{localStorage.removeItem(C.key+'_aikey')}catch(e){}H.ai.out='';renderBox()}
  else if(a==='sug'){H.q=d;H.ans=answer(d);renderBox()}
  else if(a==='readans'){if(H.ans)speak(H.ans.join(' '))}
  else if(a==='check')checkUpdate(true);
@@ -1928,7 +2162,8 @@ box.addEventListener('click',e=>{
 });
 const $q=()=>document.getElementById('hQ');
 box.addEventListener('change',e=>{
- if(e.target.id==='hRead'){H.read=e.target.checked;if(!H.read)stop()}
+ if(e.target.id==='hCtx'){H.ai.ctx=e.target.checked}
+ else if(e.target.id==='hRead'){H.read=e.target.checked;if(!H.read)stop()}
  else if(e.target.id==='hVoice'){H.voiceURI=e.target.value;saveH()}
  else if(e.target.id==='hRate'){H.rate=parseFloat(e.target.value);saveH()}});
 box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='hQ'){H.q=e.target.value;H.ans=answer(H.q);renderBox();document.getElementById('hQ').value=H.q}});
