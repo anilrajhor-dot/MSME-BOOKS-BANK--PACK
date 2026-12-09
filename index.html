@@ -56,7 +56,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:14px}
 <footer><b>Developed by Anil Sharma, Former General Manager, Central Bank of India.</b> · anilrajhor@gmail.com<br>Version <span id="verFoot"></span> · Offline app · data stays in this browser · take regular backups (Setup tab)</footer>
 <script>
 "use strict";
-const APP_VERSION='1.3.0',APP_DATE='2026-12-09';
+const APP_VERSION='1.4.2',APP_DATE='2026-12-09';
 /* ============ DATA MODEL ============ */
 const GROUPS={
  CAP:['Capital & Reserves','L'],USL:['Unsecured Loans (promoters / relatives)','L'],TL:['Term Loans','L'],CC:['Working Capital Loans (CC/OD)','L'],
@@ -1003,8 +1003,8 @@ function t13Bak(){
  <label class="btn alt" style="display:inline-block">Restore from backup file<input type="file" accept=".json" style="display:none" onchange="ACT.restore(this)"></label></div>
  <div class="card"><h2>📲 Install as an app</h2>${inst}<div class="note">Once installed, the app opens full-screen from your home screen and works without internet.</div></div>`}
 function vTools(){
- const nav=`<div class="sub noprint">${[['qe','🎤 Quick entry'],['bill','📷 Bills'],['rem','⏰ Reminders'],['bak','💾 Backup & install']].map(x=>`<button class="${T13.sub===x[0]?'on':''}" data-act="t13go" data-arg="${x[0]}">${x[1]}</button>`).join('')}</div>`;
- return nav+({qe:t13Qe,bill:t13Bill,rem:t13Rem,bak:t13Bak}[T13.sub]||t13Qe)()}
+ const nav=`<div class="sub noprint">${[['qe','🎤 Quick entry'],['bill','📷 Bills'],['rem','⏰ Reminders'],['ready','✅ Loan readiness'],['sch','🏛 Schemes'],['loan','🧮 Loan explainer'],['bak','💾 Backup & install']].map(x=>`<button class="${T13.sub===x[0]?'on':''}" data-act="t13go" data-arg="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+ return nav+({qe:t13Qe,bill:t13Bill,rem:t13Rem,ready:t14Ready,sch:t14Sch,loan:t14Loan,bak:t13Bak}[T13.sub]||t13Qe)()}
 function t13Qe(){
  const r=T13.qe.res,nc=Object.keys(GROUPS).filter(g=>g!=='CASH'&&g!=='STK');
  const pv=r?`<div class="card" style="background:#f0fdf4"><h3>What I understood</h3>${r.found?'':'<div class="note">I could not find a clear action word — please check the type.</div>'}<div class="row3">
@@ -1019,7 +1019,7 @@ function t13Qe(){
  <div class="note">The 🎤 button uses your phone's voice typing in the language chosen at the top. Punjabi voice is missing on some phones — then use your keyboard's microphone key. The app only <b>fills the voucher form</b>; you check it and press Post, so nothing is booked by mistake.</div></div>${pv}`}
 /* ---- actions ---- */
 Object.assign(ACT,{
- t13go(a){if(a==='rem'||a==='qe'||a==='bill'||a==='bak')T13.sub=a;tab='tools';render()},
+ t13go(a){if(['rem','qe','bill','bak','ready','sch','loan'].includes(a))T13.sub=a;tab='tools';render()},
  qeParse(){T13.qe.text=($('qeText')||{}).value||T13.qe.text;if(!T13.qe.text.trim())return toast('Type or speak a transaction first',1);T13.qe.res=qeParse(T13.qe.text);rerender()},
  qeMic(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return toast('Voice typing is not available in this browser — use your keyboard microphone',1);
   const r=new SR();r.lang={hi:'hi-IN',pa:'pa-IN',en:'en-IN'}[(window.I18N&&I18N.lang)||'en']||'en-IN';r.interimResults=false;r.maxAlternatives=1;
@@ -1060,12 +1060,154 @@ function notifyDue(){try{if(!('Notification' in window)||Notification.permission
  const it=dueList(2).filter(x=>x.overdue||daysBetween(t0,x.date)<=1);if(!it.length)return;localStorage.setItem('msmebooks_notified',t0);
  new Notification('MSME Books — due soon',{body:it.slice(0,3).map(x=>x.title).join('; ')})}catch(e){}}
 setTimeout(notifyDue,2000);
+/* ===== Government scheme finder (shared by both apps). Amounts in ₹ lakh. Editable defaults — verify with current guidelines. ===== */
+const SCH_PAR={pmegpMfg:50,pmegpSvc:20,mudra:20,suiMin:10,suiMax:100,cgMax:500,fmeCap:10};
+const SCH_CATS=['General','SC','ST','OBC','Minority','Ex-servicemen','Physically handicapped'];
+function schemeEval(i){
+ const R=[],cost=+i.cost||0,loan=+i.loan||0,sp=i.cat!=='General'||!!i.women;
+ const fm=v=>(Math.round(v*100)/100).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const add=(n,st,why,ben,sub)=>R.push({n,st,why,ben:ben||'',sub:sub||0});
+ const cap=i.act==='Manufacturing'?SCH_PAR.pmegpMfg:SCH_PAR.pmegpSvc;
+ if(i.act==='Trading')add('PMEGP','Not eligible','Trading activity is not covered.');
+ else if(!i.newUnit)add('PMEGP','Not eligible','Only new units qualify (not units already running or already subsidised).');
+ else if(cost>cap)add('PMEGP','Not eligible','Project cost is above the scheme ceiling for this activity (₹ '+cap+' lakh).');
+ else if(cost<=0)add('PMEGP','Possibly','Enter the project cost to see the subsidy.');
+ else{const pct=sp?(i.area==='Rural'?35:25):(i.area==='Rural'?25:15);add('PMEGP','Eligible','New manufacturing / service unit within the cost ceiling; promoter must be 18+ and have the required education for larger projects.','Margin-money subsidy about ₹ '+fm(cost*pct/100)+' lakh ('+pct+'%); own contribution '+(sp?5:10)+'% (₹ '+fm(cost*(sp?5:10)/100)+' lakh)',cost*pct/100)}
+ const tier=loan<=0.5?'Shishu':loan<=5?'Kishor':loan<=10?'Tarun':'Tarun Plus';
+ if(loan<=0)add('MUDRA (PMMY)','Possibly','Enter the loan needed to see the category.');
+ else if(loan<=SCH_PAR.mudra)add('MUDRA (PMMY)','Eligible','Non-farm income-generating activity, including trading and services.','Category '+tier+'; loan up to ₹ '+SCH_PAR.mudra+' lakh; no collateral for loans under the scheme');
+ else add('MUDRA (PMMY)','Not eligible','Loan needed is above ₹ '+SCH_PAR.mudra+' lakh.');
+ if(loan<=0)add('CGTMSE (collateral-free cover)','Possibly','Enter the loan needed.');
+ else if(loan<=SCH_PAR.cgMax)add('CGTMSE (collateral-free cover)','Eligible','Micro and small units can get credit without collateral or a third-party guarantee.','Guarantee cover 75% (higher for women / micro units); one-time fee and yearly fee payable');
+ else add('CGTMSE (collateral-free cover)','Possibly','Cover is limited to ₹ '+SCH_PAR.cgMax+' lakh; the rest needs collateral.');
+ const sui=(i.cat==='SC'||i.cat==='ST'||i.women);
+ if(!sui)add('Stand-Up India','Not eligible','For SC / ST and women entrepreneurs only.');
+ else if(!i.newUnit)add('Stand-Up India','Not eligible','Only new (greenfield) units qualify.');
+ else if(loan>0&&(loan<SCH_PAR.suiMin||loan>SCH_PAR.suiMax))add('Stand-Up India','Not eligible','Loan must be between ₹ '+SCH_PAR.suiMin+' lakh and ₹ '+SCH_PAR.suiMax+' lakh.');
+ else add('Stand-Up India','Eligible','New unit by an SC / ST or woman entrepreneur in manufacturing, services or trading.','Composite loan of ₹ '+SCH_PAR.suiMin+' lakh to ₹ '+SCH_PAR.suiMax+' lakh; at least one such borrower per bank branch');
+ if(i.food)add('PM FME (food processing)','Possibly','For micro food-processing units (existing units upgrading, and new ones in the same cluster).','Credit-linked subsidy about 35% of cost, up to ₹ '+SCH_PAR.fmeCap+' lakh'+(cost>0?' (about ₹ '+fm(Math.min(cost*.35,SCH_PAR.fmeCap))+' lakh)':''));
+ if(i.shg)add('DAY-NRLM / SHG bank linkage','Possibly','Members of a self-help group can borrow through the SHG, village organisation or cluster federation, and enterprises can get support under the mission.','Interest subvention and community funds vary by state — ask the block mission office');
+ add('State MSME policy','Possibly','Most states give capital subsidy, interest subvention, stamp-duty or power concessions to new units.','Check your state industries department / DIC');
+ return R}
+
+/* ===== v1.4 MSME: loan readiness, scheme finder, loan explainer ===== */
+const T14={sc:{cat:'General',women:false,area:'Urban',act:'Manufacturing',cost:'',loan:'',newUnit:true,shg:false,food:false},ld:{amt:1000000,rate:10,tenor:60,mor:6,fee:1,pen:2,pp:0,ppAt:24,late:15}};
+const DOCS14=[['itr','Income-tax returns (last 2–3 years)'],['gst','GST returns (last 12 months)'],['kyc','KYC of firm and promoters'],['udy','Udyam registration certificate'],['bst','Bank statements (last 12 months)'],['stk','Stock and debtors statement'],['prop','Property / security documents'],['quo','Quotations for machinery / project cost'],['ins','Insurance policies']];
+function readiness(){
+ const b=books(),R=ratios(b),d=bankDP(b),c=S.cfg,t0=today(),out=[];
+ const it=(k,w,fix,sc,det)=>out.push({k,w,fix,sc:Math.max(0,Math.min(1,sc)),det});
+ const miss=['name','gstin','pan','address'].filter(x=>!c[x]);
+ it('Business details complete (name, GSTIN, PAN, address)',3,'setup',1-miss.length/4,miss.length?'Missing: '+miss.join(', '):'Complete');
+ const tally=Math.abs(b.openDiff)<=.5&&Math.abs(b.bsDiff)<=.5;
+ it('Books tally (opening balances and balance sheet)',5,'dash',tally?1:0,tally?'Tallied':'Difference ₹ '+fmt(Math.abs(b.bsDiff||b.openDiff)));
+ const pn=S.vouchers.filter(v=>v.status==='Pending').length;
+ it('No vouchers waiting for approval',2,'vouch',pn?0:1,pn?pn+' pending':'None pending');
+ it('Bank limit and statement date entered',2,'dp',(num(S.bank.limit)>0?.5:0)+(S.bank.asOf?.5:0),num(S.bank.limit)>0?'Entered':'Sanctioned limit not entered');
+ it('Not drawn beyond drawing power',4,'dp',num(S.bank.limit)<=0?.5:(d.avail>=0?1:0),num(S.bank.limit)<=0?'Limit not entered':(d.avail>=0?'Drawing power available ₹ '+fmt(d.avail):'Over-drawn by ₹ '+fmt(-d.avail)));
+ const ag=d.ag,old=ag.total>0?(ag.bk[3]+ag.bk[4])/ag.total:0;
+ it('Debtors older than 90 days are small',4,'reports',old<=.1?1:old<=.2?.6:old<=.35?.3:0,'Debtors over 90 days: '+(old*100).toFixed(0)+'%');
+ it('Current ratio at least 1.33',3,'dash',R.cr>=1.33?1:R.cr>=1.17?.7:R.cr>=1?.4:0,'Current ratio: '+(isFinite(R.cr)?R.cr.toFixed(2):'n/a'));
+ it('Outside liabilities to net worth within 3',3,'dash',R.atnw<=0?0:R.tolAtnw<=3?1:R.tolAtnw<=4?.6:0,'TOL / net worth: '+(isFinite(R.tolAtnw)?R.tolAtnw.toFixed(2):'n/a'));
+ it('Interest cover at least 1.5',3,'dash',!(b.fin>0)?1:R.icr>=1.5?1:R.icr>=1.2?.5:0,b.fin>0?'Interest cover: '+R.icr.toFixed(2):'No interest');
+ it('Business is making a profit',3,'dash',b.pat>0?1:0,b.pat>0?'Profit ₹ '+fmt(b.pat):'Loss ₹ '+fmt(-b.pat));
+ const br=brsCalc(b);it('Bank reconciliation done',2,'comp',Math.abs(br.diff)<1&&num(S.brs.passbook)!==0?1:Math.abs(br.diff)<1?.5:0,num(S.brs.passbook)===0?'Passbook balance not entered':'Difference ₹ '+fmt(br.diff));
+ const gh=gstHub();it('TDS deducted and deposited in full',2,'comp',gh.tdsShort<=.5?1:0,gh.tdsShort<=.5?'No shortfall':'Shortfall ₹ '+fmt(gh.tdsShort));
+ const se=Object.values(stockCalc().st).reduce((a,s)=>a+s.err.length,0);it('Stock records have no errors',2,'stock',se?0:1,se?se+' stock error(s)':'Clean');
+ it('Depreciation posted for the year',2,'assets',S.vouchers.some(v=>v.meta&&v.meta.kind==='dep')?1:0,S.vouchers.some(v=>v.meta&&v.meta.kind==='dep')?'Posted':'Not posted');
+ const last=S.vouchers.reduce((a,v)=>v.date>a?v.date:a,'');const gap=last?daysBetween(last,t0):999;
+ it('Books are up to date',2,'vouch',gap<=45?1:gap<=90?.5:0,last?'Last entry '+gap+' days ago':'No entries');
+ let lb='';try{lb=localStorage.getItem('msmebooks_lastbackup')||''}catch(e){}
+ it('Backup taken in the last 30 days',1,'tools',lb&&daysBetween(lb,t0)<=30?1:0,lb?'Last backup '+lb:'No backup');
+ S.docs=S.docs||{};const dn=DOCS14.filter(x=>S.docs[x[0]]).length;
+ it('Papers ready for the bank (tick below)',4,'tools',dn/DOCS14.length,dn+' of '+DOCS14.length+' ready');
+ const W=out.reduce((a,x)=>a+x.w,0),sc=Math.round(out.reduce((a,x)=>a+x.w*x.sc,0)/W*100);
+ return {out,score:sc,band:sc>=80?'Ready to approach the bank':sc>=60?'Almost ready — fix the red items':'Needs work before applying',cr:R.cr,tol:R.tolAtnw,icr:R.icr,avail:d.avail,debtDays:R.debtDays}}
+function t14Ready(){
+ const r=readiness(),col=r.score>=80?'#16a34a':r.score>=60?'#d97706':'#dc2626';
+ S.docs=S.docs||{};
+ return `<div class="card"><h2>✅ Loan readiness check</h2><div style="display:flex;align-items:center;gap:14px"><div style="font-size:44px;font-weight:700;color:${col}">${r.score}</div><div><b>${r.band}</b><br><small>out of 100 — this is how the banker will see your books</small></div></div>
+ <div style="height:10px;background:#e2e8f0;border-radius:6px;margin:8px 0"><div style="height:10px;width:${r.score}%;background:${col};border-radius:6px"></div></div>
+ <div class="tw"><table><tr><th></th><th>Check</th><th>Result</th><th></th></tr>${r.out.map(x=>`<tr><td style="font-size:18px">${x.sc>=.99?'✅':x.sc>0?'⚠️':'❌'}</td><td>${x.k}</td><td>${esc(x.det)}</td><td>${x.sc<.99?`<button class="btn sm alt" data-act="t14fix" data-arg="${x.fix}">Fix</button>`:''}</td></tr>`).join('')}</table></div></div>
+ <div class="card"><h2>Papers to keep ready</h2>${DOCS14.map(x=>`<label style="display:block;padding:4px 0"><input type="checkbox" style="width:auto;margin-right:8px" ${S.docs[x[0]]?'checked':''} onchange="ACT.docSet('${x[0]}',this.checked)">${x[1]}</label>`).join('')}
+ <div class="note">The score is a guide, not a bank decision. Banks look at many other things — your repayment record, collateral and the project itself.</div></div>`}
+/* ---- schemes ---- */
+function t14Sch(){
+ const s=T14.sc,R=schemeEval(s),st=x=>x==='Eligible'?'#dcfce7':x==='Possibly'?'#fef3c7':'#fee2e2';
+ const sel=(k,arr)=>`<select onchange="ACT.scSet('${k}',this.value)">${arr.map(a=>`<option${s[k]===a?' selected':''}>${a}</option>`).join('')}</select>`;
+ const chk=(k,l)=>`<label style="display:block;padding:3px 0"><input type="checkbox" style="width:auto;margin-right:8px" ${s[k]?'checked':''} onchange="ACT.scSet('${k}',this.checked)">${l}</label>`;
+ return `<div class="card"><h2>🏛 Government scheme finder</h2><div class="row3">${field('Promoter category',sel('cat',SCH_CATS))}${field('Location of unit',sel('area',['Urban','Rural']))}${field('Activity',sel('act',['Manufacturing','Services','Trading']))}
+ ${field('Project cost ₹ lakh',`<input type="number" step="0.01" value="${esc(s.cost)}" onchange="ACT.scSet('cost',this.value)">`)}${field('Loan needed ₹ lakh',`<input type="number" step="0.01" value="${esc(s.loan)}" onchange="ACT.scSet('loan',this.value)">`)}</div>
+ ${chk('women','Woman entrepreneur')}${chk('newUnit','New unit (not started yet)')}${chk('food','Food-processing unit')}${chk('shg','Member of a self-help group (SHG)')}</div>
+ <div class="card"><h2>Schemes that may suit you</h2>${R.map(x=>`<div style="border-left:6px solid ${st(x.st)};background:#fff;padding:8px 10px;margin:8px 0;border-radius:6px;box-shadow:0 0 0 1px #e2e8f0"><b>${x.n}</b> — ${x.st}<br>${x.why}${x.ben?`<br><b>${x.ben}</b>`:''}</div>`).join('')}
+ <div class="note">Scheme limits, subsidy rates and eligibility change often. These are working defaults — confirm with the bank branch or the official scheme portal before you plan around them.</div></div>`}
+/* ---- loan explainer ---- */
+function loanSim(o,pre){
+ const r=o.rate/1200,n=Math.max(1,o.tenor-o.mor),emi=r>0?o.amt*r*Math.pow(1+r,n)/(Math.pow(1+r,n)-1):o.amt/n;
+ let bal=o.amt,int=0;const rows=[];
+ for(let m=1;m<=o.tenor+240&&bal>0.5;m++){const i=bal*r;int+=i;let pr=0;if(m>o.mor)pr=Math.min(bal,Math.max(0,emi-i));if(pre&&pre.amt>0&&m===pre.at)pr+=Math.min(bal-pr,pre.amt);bal-=pr;rows.push({m,i,pr,bal})}
+ return {emi,int,months:rows.length,rows,morInt:o.amt*r}}
+function loanText(L,o,b,p,late,fee){
+ const R=v=>'₹ '+Math.round(v).toLocaleString('en-IN');
+ const t={
+ en:[`You borrow ${R(o.amt)} at ${o.rate}% a year for ${o.tenor} months.`,o.mor>0?`For the first ${o.mor} months you pay only interest, about ${R(b.morInt)} every month.`:'',`After that you pay about ${R(b.emi)} every month for ${o.tenor-o.mor} months (this is the EMI).`,`In total you pay ${R(b.int)} as interest, plus ${R(fee)} as fees. Everything you pay back: ${R(o.amt+b.int+fee)}.`,late>0?`If an instalment is ${o.late} days late you pay about ${R(late)} extra as penal interest, and your credit record suffers.`:'',p.saved>0?`If you prepay ${R(o.pp)} in month ${o.ppAt}, you finish ${b.months-p.months} months earlier and save about ${R(p.saved)} of interest.`:''],
+ hi:[`आप ${o.tenor} महीने के लिए ${R(o.amt)} ${o.rate}% वार्षिक ब्याज पर उधार लेते हैं।`,o.mor>0?`पहले ${o.mor} महीने केवल ब्याज देना है, लगभग ${R(b.morInt)} प्रति माह।`:'',`उसके बाद ${o.tenor-o.mor} महीने तक हर माह लगभग ${R(b.emi)} की किस्त (ईएमआई) देनी है।`,`कुल ब्याज ${R(b.int)} और शुल्क ${R(fee)} होगा। कुल लौटाना: ${R(o.amt+b.int+fee)}।`,late>0?`किस्त ${o.late} दिन देर से देने पर लगभग ${R(late)} दंड ब्याज लगेगा और आपकी साख बिगड़ेगी।`:'',p.saved>0?`यदि आप माह ${o.ppAt} में ${R(o.pp)} पहले चुका दें तो ऋण ${b.months-p.months} महीने पहले खत्म होगा और लगभग ${R(p.saved)} ब्याज बचेगा।`:''],
+ pa:[`ਤੁਸੀਂ ${o.tenor} ਮਹੀਨਿਆਂ ਲਈ ${R(o.amt)} ${o.rate}% ਸਾਲਾਨਾ ਵਿਆਜ ਤੇ ਉਧਾਰ ਲੈਂਦੇ ਹੋ।`,o.mor>0?`ਪਹਿਲੇ ${o.mor} ਮਹੀਨੇ ਸਿਰਫ਼ ਵਿਆਜ ਦੇਣਾ ਹੈ, ਲਗਭਗ ${R(b.morInt)} ਹਰ ਮਹੀਨੇ।`:'',`ਉਸ ਤੋਂ ਬਾਅਦ ${o.tenor-o.mor} ਮਹੀਨੇ ਹਰ ਮਹੀਨੇ ਲਗਭਗ ${R(b.emi)} ਦੀ ਕਿਸ਼ਤ (ਈਐੱਮਆਈ) ਦੇਣੀ ਹੈ।`,`ਕੁੱਲ ਵਿਆਜ ${R(b.int)} ਅਤੇ ਫੀਸ ${R(fee)} ਹੋਵੇਗੀ। ਕੁੱਲ ਮੋੜਨਾ: ${R(o.amt+b.int+fee)}।`,late>0?`ਕਿਸ਼ਤ ${o.late} ਦਿਨ ਦੇਰ ਨਾਲ ਦੇਣ ਤੇ ਲਗਭਗ ${R(late)} ਜੁਰਮਾਨਾ ਵਿਆਜ ਲੱਗੇਗਾ ਅਤੇ ਤੁਹਾਡੀ ਸਾਖ ਵਿਗੜੇਗੀ।`:'',p.saved>0?`ਜੇ ਤੁਸੀਂ ਮਹੀਨਾ ${o.ppAt} ਵਿੱਚ ${R(o.pp)} ਪਹਿਲਾਂ ਮੋੜ ਦਿਓ ਤਾਂ ਕਰਜ਼ਾ ${b.months-p.months} ਮਹੀਨੇ ਪਹਿਲਾਂ ਖ਼ਤਮ ਹੋਵੇਗਾ ਅਤੇ ਲਗਭਗ ${R(p.saved)} ਵਿਆਜ ਬਚੇਗਾ।`:'']};
+ return t[L].filter(Boolean)}
+function t14Loan(){
+ const o=T14.ld,L=(window.I18N&&I18N.lang)||'en',b=loanSim(o),p=o.pp>0?loanSim(o,{at:o.ppAt,amt:o.pp}):{int:b.int,months:b.months,saved:0};p.saved=b.int-p.int;
+ const fee=o.amt*o.fee/100,late=b.emi*o.pen/100*o.late/365;
+ const yrs=[];b.rows.forEach(r=>{const y=Math.ceil(r.m/12)-1;yrs[y]=yrs[y]||{p:0,i:0,c:0};yrs[y].p+=r.pr;yrs[y].i+=r.i;yrs[y].c=r.bal});
+ const inp=(k,l,st)=>field(l,`<input type="number" step="${st||'any'}" value="${o[k]}" onchange="ACT.ldSet('${k}',this.value)">`);
+ return `<div class="card"><h2>🧮 Loan explainer — know what you will pay</h2><div class="row3">${inp('amt','Loan amount ₹')}${inp('rate','Interest % a year','0.01')}${inp('tenor','Total months (incl. moratorium)')}${inp('mor','Moratorium (interest-only) months')}${inp('fee','Processing fee %','0.01')}${inp('pen','Penal interest % a year','0.01')}${inp('late','Days late (what-if)')}${inp('pp','Part-prepayment ₹ (what-if)')}${inp('ppAt','Prepay in month no.')}</div></div>
+ <div class="card"><h2>In simple words</h2>${loanText(L,o,b,p,late,fee).map(x=>`<p style="margin:6px 0">${x}</p>`).join('')}
+ <div class="grid"><div class="kpi"><span>Monthly instalment (EMI)</span><b>₹ ${fmt(b.emi)}</b></div><div class="kpi"><span>Total interest</span><b>₹ ${fmt(b.int)}</b></div><div class="kpi"><span>Fees</span><b>₹ ${fmt(fee)}</b></div><div class="kpi"><span>Total to repay</span><b>₹ ${fmt(o.amt+b.int+fee)}</b></div></div></div>
+ <div class="card"><h2>Year by year</h2><div class="tw"><table><tr><th>Year</th><th class="n">Principal ₹</th><th class="n">Interest ₹</th><th class="n">Balance ₹</th></tr>${yrs.map((y,i)=>`<tr><td>${i+1}</td><td class="n">${fmt(y.p)}</td><td class="n">${fmt(y.i)}</td><td class="n">${fmt(y.c)}</td></tr>`).join('')}</table></div>
+ <div class="note">A working illustration with equal monthly instalments after the moratorium. Your bank's sanction letter, its interest-reset rules and charges decide the real figures.</div></div>`}
+Object.assign(ACT,{
+ t14fix(a){tab=a;render()},docSet(k,v){S.docs=S.docs||{};S.docs[k]=v;save();rerender()},
+ scSet(k,v){T14.sc[k]=v;rerender()},
+ ldSet(k,v){T14.ld[k]=Math.max(0,parseFloat(v)||0);if(T14.ld.tenor<=T14.ld.mor)T14.ld.mor=Math.max(0,T14.ld.tenor-1);rerender()}
+});
+
 /* ---- installable app (PWA) ---- */
 (function(){try{if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
 window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e;try{if(window.pwaRefresh)window.pwaRefresh()}catch(x){}});
 window.addEventListener('appinstalled',function(){window.__bip=null})})();
 
 window.pwaRefresh=function(){if(tab==='tools'&&T13.sub==='bak')rerender()};
+
+/* ===== v1.4.1 MSME: home quick-action buttons, simple mode, big text, saved chip, undo ===== */
+const UXM={big:false,simple:false,undo:[],last:''};
+try{UXM.big=localStorage.getItem('ux_big')==='1';UXM.simple=localStorage.getItem('ux_simple')==='1'}catch(e){}
+(function(){const st=document.createElement('style');st.textContent='body.uxbig #main{zoom:1.22}body.uxbig,body.uxbig td,body.uxbig p{color:#0f172a}#uxchip{position:fixed;left:8px;bottom:8px;background:#ffffffd9;color:#166534;font-size:11px;padding:3px 8px;border-radius:10px;z-index:60;box-shadow:0 0 0 1px #bbf7d0}.uxbar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0}.uxbar .btn{padding:5px 10px}.qa{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:8px 0}.qa button{border:0;border-radius:12px;padding:16px 6px;font-size:15px;font-weight:600;color:#fff;cursor:pointer}';document.head.appendChild(st)})();
+const SIMPLE_TABS=['dash','vouch','ledgers','reports','tools','pack'];
+const ALL_TABS=TABS.slice();
+function uxTabs(){TABS.length=0;(UXM.simple?ALL_TABS.filter(t=>SIMPLE_TABS.includes(t[0])):ALL_TABS).forEach(t=>TABS.push(t));if(UXM.simple&&!SIMPLE_TABS.includes(tab))tab='dash'}
+function uxApply(){document.body.classList.toggle('uxbig',UXM.big);uxTabs()}
+function uxChip(){let c=document.getElementById('uxchip');if(!c){c=document.createElement('div');c.id='uxchip';document.body.appendChild(c)}c.textContent='Saved ✓ '+new Date().toTimeString().slice(0,5)}
+function uxBarM(){return `<div class="uxbar noprint"><button class="btn sm alt" onclick="ACT.uxUndo()">↶ Undo</button><button class="btn sm alt" onclick="ACT.uxBig()">${UXM.big?'Normal text':'Big text'}</button><button class="btn sm alt" onclick="ACT.uxSimple()">${UXM.simple?'Full mode':'Simple mode'}</button><button class="btn sm alt" data-act="tour">Guide</button></div>`}
+const _rbm=remindBar;remindBar=function(){return uxBarM()+_rbm()};
+const _sv=save;save=function(){let s='';try{s=JSON.stringify(S)}catch(e){}if(UXM.last&&s!==UXM.last){UXM.undo.push(UXM.last);if(UXM.undo.length>10)UXM.undo.shift()}UXM.last=s;_sv();uxChip()};
+try{UXM.last=JSON.stringify(S)}catch(e){}
+function homeRow(){
+ const today=new Date().toISOString().slice(0,10);let ts=0,tr=0,tp=0;
+ try{AV().forEach(v=>{if(v.date===today){if(v.type==='Sales')ts+=v.meta.taxable;if(v.type==='Receipt')tr+=v.amount||0;if(v.type==='Purchase')tp+=v.meta.taxable}})}catch(e){}
+ const b=[['Sales','+ Sale','#0f766e'],['Purchase','+ Purchase','#b45309'],['Receipt','+ Receipt','#15803d'],['Payment','+ Payment','#b91c1c']];
+ return `<div class="card noprint"><h2>What do you want to do?</h2><div class="qa">${b.map(x=>`<button style="background:${x[2]}" data-act="uxVt" data-arg="${x[0]}">${x[1]}</button>`).join('')}<button style="background:#4338ca" onclick="ACT.t13go&&ACT.t13go('qe')">🎤 Quick entry</button><button style="background:#0369a1" onclick="ACT.t13go&&ACT.t13go('ready')">✅ Loan readiness</button></div><p style="margin:0;color:#5b6b7b;font-size:13px">Today: sales ₹ ${fmt(ts)} · purchases ₹ ${fmt(tp)}${tr?' · receipts ₹ '+fmt(tr):''}</p></div>`}
+{const _vd=VIEWS.dash;VIEWS.dash=()=>homeRow()+_vd()}
+Object.assign(ACT,{uxVt(t){UI.vtype=t;tab='vouch';render()},uxBig(){UXM.big=!UXM.big;try{localStorage.setItem('ux_big',UXM.big?'1':'0')}catch(e){}uxApply();rerender()},uxSimple(){UXM.simple=!UXM.simple;try{localStorage.setItem('ux_simple',UXM.simple?'1':'0')}catch(e){}uxApply();render()},
+ uxUndo(){const s=UXM.undo.pop();if(!s)return toast&&toast('Nothing to undo');UXM.last=s;S=JSON.parse(s);_sv();render();toast&&toast('Last change undone')}});
+uxApply();
+/* plain-language fix list on the dashboard */
+function fixListM(){const b=books(),o=[],A=(t,x,l)=>o.push({t,x,l});
+ if(!S.cfg.name)A('setup','Enter your business name, address and GSTIN.','Setup');
+ const pn=S.vouchers.filter(v=>v.status==='Pending').length;if(pn)A('vouch',pn+' entr'+(pn>1?'ies are':'y is')+' waiting for approval, so they are not in your books yet.','Vouchers');
+ if(Math.abs(b.openDiff)>0.5)A('ledgers','Opening balances do not match by ₹ '+fmt(b.openDiff)+'. Check opening balances of parties and accounts.','Ledgers');
+ if(Math.abs(b.bsDiff)>0.5&&Math.abs(b.openDiff)<=0.5)A('reports','The balance sheet is out by ₹ '+fmt(b.bsDiff)+'. Look for an entry with only one side.','Reports');
+ try{const d=dueList(7);if(d.length)A('tools','Due within 7 days: '+d.slice(0,3).map(x=>x.title).join(', ')+'.','Reminders')}catch(e){}
+ return o}
+{const _d2=VIEWS.dash;VIEWS.dash=()=>{const L=fixListM();return (L.length?`<div class="card noprint"><h2>Things to fix (${L.length})</h2>${L.map(x=>`<div class="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between"><span>${x.x}</span><button class="btn sm" data-act="uxTab" data-arg="${x.t}">Go to ${x.l} ▶</button></div>`).join('')}</div>`:'')+_d2()}}
+ACT.uxTab=t=>{tab=t;render()};
 
 /* ===== Shared language layer: English / हिन्दी / ਪੰਜਾਬੀ ===== */
 (function(){
@@ -1367,6 +1509,48 @@ I18N.add({
 '📲 Install as an app':['📲 ऐप के रूप में इंस्टॉल करें','📲 ਐਪ ਵਜੋਂ ਇੰਸਟਾਲ ਕਰੋ'],'📲 Install on home screen':['📲 होम स्क्रीन पर इंस्टॉल करें','📲 ਹੋਮ ਸਕ੍ਰੀਨ ਤੇ ਇੰਸਟਾਲ ਕਰੋ'],'Back up now':['अभी बैकअप लें','ਹੁਣੇ ਬੈਕਅੱਪ ਲਓ'],'Open reminders':['अनुस्मारक खोलें','ਯਾਦ-ਪੱਤਰ ਖੋਲ੍ਹੋ']
 });
 
+/* ===== v1.4 additions: Hindi / Punjabi ===== */
+I18N.add({
+'✅ Loan readiness':['✅ ऋण तैयारी','✅ ਕਰਜ਼ਾ ਤਿਆਰੀ'],'🏛 Schemes':['🏛 सरकारी योजनाएँ','🏛 ਸਰਕਾਰੀ ਸਕੀਮਾਂ'],'🧮 Loan explainer':['🧮 ऋण समझें','🧮 ਕਰਜ਼ਾ ਸਮਝੋ'],
+'✅ Loan readiness check':['✅ ऋण तैयारी जाँच','✅ ਕਰਜ਼ਾ ਤਿਆਰੀ ਜਾਂਚ'],'out of 100 — this is how the banker will see your books':['100 में से — बैंकर आपकी बही को ऐसे देखेगा','100 ਵਿੱਚੋਂ — ਬੈਂਕਰ ਤੁਹਾਡੀ ਬਹੀ ਨੂੰ ਇਸ ਤਰ੍ਹਾਂ ਵੇਖੇਗਾ'],
+'Ready to approach the bank':['बैंक से मिलने के लिए तैयार','ਬੈਂਕ ਕੋਲ ਜਾਣ ਲਈ ਤਿਆਰ'],'Almost ready — fix the red items':['लगभग तैयार — लाल बिंदु सुधारें','ਲਗਭਗ ਤਿਆਰ — ਲਾਲ ਨੁਕਤੇ ਠੀਕ ਕਰੋ'],'Needs work before applying':['आवेदन से पहले सुधार ज़रूरी','ਅਰਜ਼ੀ ਤੋਂ ਪਹਿਲਾਂ ਸੁਧਾਰ ਲੋੜੀਂਦਾ'],
+'Check':['जाँच','ਜਾਂਚ'],'Result':['नतीजा','ਨਤੀਜਾ'],'Fix':['सुधारें','ਠੀਕ ਕਰੋ'],'Papers to keep ready':['तैयार रखने के कागज़ात','ਤਿਆਰ ਰੱਖਣ ਵਾਲੇ ਕਾਗਜ਼'],
+'Business details complete (name, GSTIN, PAN, address)':['व्यवसाय विवरण पूरा (नाम, जीएसटीआईएन, पैन, पता)','ਕਾਰੋਬਾਰ ਵੇਰਵਾ ਪੂਰਾ (ਨਾਂ, ਜੀਐੱਸਟੀਆਈਐੱਨ, ਪੈਨ, ਪਤਾ)'],'Books tally (opening balances and balance sheet)':['बही मिलान (प्रारंभिक शेष और तुलन-पत्र)','ਬਹੀ ਮਿਲਾਨ (ਸ਼ੁਰੂਆਤੀ ਬਕਾਏ ਅਤੇ ਤੁਲਨ-ਪੱਤਰ)'],
+'No vouchers waiting for approval':['कोई वाउचर अनुमोदन के लिए लंबित नहीं','ਕੋਈ ਵਾਊਚਰ ਮਨਜ਼ੂਰੀ ਲਈ ਬਕਾਇਆ ਨਹੀਂ'],'Bank limit and statement date entered':['बैंक सीमा और विवरण तिथि दर्ज','ਬੈਂਕ ਹੱਦ ਅਤੇ ਵੇਰਵਾ ਮਿਤੀ ਦਰਜ'],'Not drawn beyond drawing power':['आहरण शक्ति से अधिक नहीं निकाला','ਡਰਾਇੰਗ ਪਾਵਰ ਤੋਂ ਵੱਧ ਨਹੀਂ ਕਢਵਾਇਆ'],
+'Debtors older than 90 days are small':['90 दिन से पुराने देनदार कम हैं','90 ਦਿਨਾਂ ਤੋਂ ਪੁਰਾਣੇ ਦੇਣਦਾਰ ਘੱਟ ਹਨ'],'Current ratio at least 1.33':['चालू अनुपात कम से कम 1.33','ਚਾਲੂ ਅਨੁਪਾਤ ਘੱਟੋ-ਘੱਟ 1.33'],'Outside liabilities to net worth within 3':['बाहरी देनदारी / निवल मूल्य 3 के भीतर','ਬਾਹਰੀ ਦੇਣਦਾਰੀ / ਨਿਵਲ ਮੁੱਲ 3 ਦੇ ਅੰਦਰ'],
+'Interest cover at least 1.5':['ब्याज कवर कम से कम 1.5','ਵਿਆਜ ਕਵਰ ਘੱਟੋ-ਘੱਟ 1.5'],'Business is making a profit':['व्यवसाय लाभ में है','ਕਾਰੋਬਾਰ ਮੁਨਾਫ਼ੇ ਵਿੱਚ ਹੈ'],'Bank reconciliation done':['बैंक समाधान हो चुका','ਬੈਂਕ ਮਿਲਾਨ ਹੋ ਚੁੱਕਾ'],'TDS deducted and deposited in full':['टीडीएस पूरा काटा और जमा किया','ਟੀਡੀਐੱਸ ਪੂਰਾ ਕੱਟਿਆ ਅਤੇ ਜਮ੍ਹਾਂ ਕੀਤਾ'],
+'Stock records have no errors':['स्टॉक रिकॉर्ड में कोई त्रुटि नहीं','ਸਟਾਕ ਰਿਕਾਰਡ ਵਿੱਚ ਕੋਈ ਗਲਤੀ ਨਹੀਂ'],'Depreciation posted for the year':['वर्ष का मूल्यह्रास दर्ज','ਸਾਲ ਦੀ ਘਸਾਈ ਦਰਜ'],'Books are up to date':['बही अद्यतन है','ਬਹੀ ਅੱਪ-ਟੂ-ਡੇਟ ਹੈ'],'Backup taken in the last 30 days':['पिछले 30 दिनों में बैकअप लिया','ਪਿਛਲੇ 30 ਦਿਨਾਂ ਵਿੱਚ ਬੈਕਅੱਪ ਲਿਆ'],'Papers ready for the bank (tick below)':['बैंक के लिए कागज़ तैयार (नीचे टिक करें)','ਬੈਂਕ ਲਈ ਕਾਗਜ਼ ਤਿਆਰ (ਹੇਠਾਂ ਟਿੱਕ ਕਰੋ)'],
+'Missing:':['कमी:','ਘਾਟ:'],'Complete':['पूर्ण','ਪੂਰਾ'],'Tallied':['मिल गया','ਮਿਲ ਗਿਆ'],'None pending':['कोई लंबित नहीं','ਕੋਈ ਬਕਾਇਆ ਨਹੀਂ'],'pending':['लंबित','ਬਕਾਇਆ'],'Entered':['दर्ज','ਦਰਜ'],'Sanctioned limit not entered':['स्वीकृत सीमा दर्ज नहीं','ਮਨਜ਼ੂਰ ਹੱਦ ਦਰਜ ਨਹੀਂ'],'Limit not entered':['सीमा दर्ज नहीं','ਹੱਦ ਦਰਜ ਨਹੀਂ'],
+'Drawing power available':['उपलब्ध आहरण शक्ति','ਉਪਲਬਧ ਡਰਾਇੰਗ ਪਾਵਰ'],'Over-drawn by':['अधिक निकासी','ਵੱਧ ਕਢਵਾਇਆ'],'Debtors over 90 days:':['90 दिन से पुराने देनदार:','90 ਦਿਨਾਂ ਤੋਂ ਪੁਰਾਣੇ ਦੇਣਦਾਰ:'],'Current ratio:':['चालू अनुपात:','ਚਾਲੂ ਅਨੁਪਾਤ:'],'TOL / net worth:':['बाहरी देनदारी / निवल मूल्य:','ਬਾਹਰੀ ਦੇਣਦਾਰੀ / ਨਿਵਲ ਮੁੱਲ:'],'Interest cover:':['ब्याज कवर:','ਵਿਆਜ ਕਵਰ:'],'No interest':['कोई ब्याज नहीं','ਕੋਈ ਵਿਆਜ ਨਹੀਂ'],
+'Profit':['लाभ','ਮੁਨਾਫ਼ਾ'],'Loss':['हानि','ਘਾਟਾ'],'Passbook balance not entered':['पासबुक शेष दर्ज नहीं','ਪਾਸਬੁੱਕ ਬਕਾਇਆ ਦਰਜ ਨਹੀਂ'],'No shortfall':['कोई कमी नहीं','ਕੋਈ ਘਾਟ ਨਹੀਂ'],'Clean':['साफ़','ਸਾਫ਼'],'Posted':['दर्ज','ਦਰਜ'],'Not posted':['दर्ज नहीं','ਦਰਜ ਨਹੀਂ'],'No entries':['कोई प्रविष्टि नहीं','ਕੋਈ ਐਂਟਰੀ ਨਹੀਂ'],'No backup':['बैकअप नहीं','ਬੈਕਅੱਪ ਨਹੀਂ'],
+'Income-tax returns (last 2–3 years)':['आयकर रिटर्न (पिछले 2–3 वर्ष)','ਆਮਦਨ ਕਰ ਰਿਟਰਨ (ਪਿਛਲੇ 2–3 ਸਾਲ)'],'GST returns (last 12 months)':['जीएसटी रिटर्न (पिछले 12 माह)','ਜੀਐੱਸਟੀ ਰਿਟਰਨ (ਪਿਛਲੇ 12 ਮਹੀਨੇ)'],'KYC of firm and promoters':['फर्म और प्रवर्तकों का केवाईसी','ਫਰਮ ਅਤੇ ਪ੍ਰਮੋਟਰਾਂ ਦਾ ਕੇਵਾਈਸੀ'],'Udyam registration certificate':['उद्यम पंजीकरण प्रमाणपत्र','ਉਦਯਮ ਰਜਿਸਟ੍ਰੇਸ਼ਨ ਸਰਟੀਫਿਕੇਟ'],'Bank statements (last 12 months)':['बैंक विवरण (पिछले 12 माह)','ਬੈਂਕ ਸਟੇਟਮੈਂਟ (ਪਿਛਲੇ 12 ਮਹੀਨੇ)'],
+'Stock and debtors statement':['स्टॉक और देनदार विवरण','ਸਟਾਕ ਅਤੇ ਦੇਣਦਾਰ ਵੇਰਵਾ'],'Property / security documents':['संपत्ति / जमानत के कागज़','ਜਾਇਦਾਦ / ਜ਼ਮਾਨਤ ਦੇ ਕਾਗਜ਼'],'Quotations for machinery / project cost':['मशीनरी / परियोजना लागत के कोटेशन','ਮਸ਼ੀਨਰੀ / ਪ੍ਰੋਜੈਕਟ ਲਾਗਤ ਦੇ ਕੋਟੇਸ਼ਨ'],'Insurance policies':['बीमा पॉलिसियाँ','ਬੀਮਾ ਪਾਲਿਸੀਆਂ'],
+'The score is a guide, not a bank decision. Banks look at many other things — your repayment record, collateral and the project itself.':['यह अंक केवल मार्गदर्शन है, बैंक का निर्णय नहीं। बैंक और भी बहुत कुछ देखते हैं — आपका चुकौती रिकॉर्ड, जमानत और परियोजना।','ਇਹ ਅੰਕ ਸਿਰਫ਼ ਮਾਰਗਦਰਸ਼ਨ ਹੈ, ਬੈਂਕ ਦਾ ਫ਼ੈਸਲਾ ਨਹੀਂ। ਬੈਂਕ ਹੋਰ ਵੀ ਬਹੁਤ ਕੁਝ ਵੇਖਦੇ ਹਨ — ਤੁਹਾਡਾ ਮੋੜਨ ਦਾ ਰਿਕਾਰਡ, ਜ਼ਮਾਨਤ ਅਤੇ ਪ੍ਰੋਜੈਕਟ।'],
+'🏛 Government scheme finder':['🏛 सरकारी योजना खोजक','🏛 ਸਰਕਾਰੀ ਸਕੀਮ ਖੋਜੀ'],'Promoter category':['प्रवर्तक श्रेणी','ਪ੍ਰਮੋਟਰ ਸ਼੍ਰੇਣੀ'],'Location of unit':['इकाई का स्थान','ਯੂਨਿਟ ਦੀ ਥਾਂ'],'Activity':['गतिविधि','ਕਾਰਜ'],'Project cost ₹ lakh':['परियोजना लागत ₹ लाख','ਪ੍ਰੋਜੈਕਟ ਲਾਗਤ ₹ ਲੱਖ'],'Loan needed ₹ lakh':['आवश्यक ऋण ₹ लाख','ਲੋੜੀਂਦਾ ਕਰਜ਼ਾ ₹ ਲੱਖ'],
+'Woman entrepreneur':['महिला उद्यमी','ਮਹਿਲਾ ਉੱਦਮੀ'],'New unit (not started yet)':['नई इकाई (अभी शुरू नहीं)','ਨਵਾਂ ਯੂਨਿਟ (ਹਾਲੇ ਸ਼ੁਰੂ ਨਹੀਂ)'],'Food-processing unit':['खाद्य प्रसंस्करण इकाई','ਖੁਰਾਕ ਪ੍ਰੋਸੈਸਿੰਗ ਯੂਨਿਟ'],'Member of a self-help group (SHG)':['स्वयं सहायता समूह (एसएचजी) की सदस्य','ਸਵੈ-ਸਹਾਇਤਾ ਸਮੂਹ (ਐੱਸਐੱਚਜੀ) ਦੀ ਮੈਂਬਰ'],
+'Schemes that may suit you':['आपके लिए उपयुक्त योजनाएँ','ਤੁਹਾਡੇ ਲਈ ਢੁਕਵੀਆਂ ਸਕੀਮਾਂ'],'Eligible':['पात्र','ਯੋਗ'],'Possibly':['संभव','ਸੰਭਵ'],'Not eligible':['पात्र नहीं','ਯੋਗ ਨਹੀਂ'],'Urban':['शहरी','ਸ਼ਹਿਰੀ'],'Rural':['ग्रामीण','ਪੇਂਡੂ'],'Manufacturing':['विनिर्माण','ਨਿਰਮਾਣ'],'Services':['सेवाएँ','ਸੇਵਾਵਾਂ'],'Trading':['व्यापार','ਵਪਾਰ'],
+'General':['सामान्य','ਆਮ'],'Minority':['अल्पसंख्यक','ਘੱਟ ਗਿਣਤੀ'],'Ex-servicemen':['पूर्व सैनिक','ਸਾਬਕਾ ਫ਼ੌਜੀ'],'Physically handicapped':['दिव्यांग','ਦਿਵਿਆਂਗ'],
+'Trading activity is not covered.':['व्यापार गतिविधि इसमें शामिल नहीं है।','ਵਪਾਰ ਕਾਰਜ ਇਸ ਵਿੱਚ ਸ਼ਾਮਲ ਨਹੀਂ।'],'Only new units qualify (not units already running or already subsidised).':['केवल नई इकाइयाँ पात्र हैं (चालू या पहले अनुदान पा चुकी नहीं)।','ਸਿਰਫ਼ ਨਵੇਂ ਯੂਨਿਟ ਯੋਗ ਹਨ (ਚੱਲ ਰਹੇ ਜਾਂ ਪਹਿਲਾਂ ਸਬਸਿਡੀ ਲੈ ਚੁੱਕੇ ਨਹੀਂ)।'],
+'Project cost is above the scheme ceiling for this activity':['परियोजना लागत इस गतिविधि की योजना सीमा से अधिक है','ਪ੍ਰੋਜੈਕਟ ਲਾਗਤ ਇਸ ਕਾਰਜ ਦੀ ਸਕੀਮ ਹੱਦ ਤੋਂ ਵੱਧ ਹੈ'],'Enter the project cost to see the subsidy.':['अनुदान देखने के लिए परियोजना लागत भरें।','ਸਬਸਿਡੀ ਵੇਖਣ ਲਈ ਪ੍ਰੋਜੈਕਟ ਲਾਗਤ ਭਰੋ।'],
+'New manufacturing / service unit within the cost ceiling; promoter must be 18+ and have the required education for larger projects.':['लागत सीमा के भीतर नई विनिर्माण / सेवा इकाई; प्रवर्तक 18+ हो और बड़ी परियोजनाओं के लिए आवश्यक शिक्षा हो।','ਲਾਗਤ ਹੱਦ ਅੰਦਰ ਨਵਾਂ ਨਿਰਮਾਣ / ਸੇਵਾ ਯੂਨਿਟ; ਪ੍ਰਮੋਟਰ 18+ ਹੋਵੇ ਅਤੇ ਵੱਡੇ ਪ੍ਰੋਜੈਕਟਾਂ ਲਈ ਲੋੜੀਂਦੀ ਪੜ੍ਹਾਈ ਹੋਵੇ।'],
+'Margin-money subsidy about':['मार्जिन मनी अनुदान लगभग','ਮਾਰਜਿਨ ਮਨੀ ਸਬਸਿਡੀ ਲਗਭਗ'],'own contribution':['स्वयं का अंशदान','ਆਪਣਾ ਯੋਗਦਾਨ'],'lakh':['लाख','ਲੱਖ'],
+'Enter the loan needed to see the category.':['श्रेणी देखने के लिए आवश्यक ऋण भरें।','ਸ਼੍ਰੇਣੀ ਵੇਖਣ ਲਈ ਲੋੜੀਂਦਾ ਕਰਜ਼ਾ ਭਰੋ।'],'Non-farm income-generating activity, including trading and services.':['गैर-कृषि आय-सृजक गतिविधि, व्यापार और सेवाओं सहित।','ਗ਼ੈਰ-ਖੇਤੀ ਆਮਦਨ ਵਾਲਾ ਕਾਰਜ, ਵਪਾਰ ਅਤੇ ਸੇਵਾਵਾਂ ਸਮੇਤ।'],
+'Category':['श्रेणी','ਸ਼੍ਰੇਣੀ'],'loan up to':['ऋण अधिकतम','ਕਰਜ਼ਾ ਵੱਧ ਤੋਂ ਵੱਧ'],'no collateral for loans under the scheme':['योजना के ऋण पर जमानत नहीं','ਸਕੀਮ ਅਧੀਨ ਕਰਜ਼ੇ ਤੇ ਜ਼ਮਾਨਤ ਨਹੀਂ'],'Loan needed is above':['आवश्यक ऋण इससे अधिक है','ਲੋੜੀਂਦਾ ਕਰਜ਼ਾ ਇਸ ਤੋਂ ਵੱਧ ਹੈ'],
+'Enter the loan needed.':['आवश्यक ऋण भरें।','ਲੋੜੀਂਦਾ ਕਰਜ਼ਾ ਭਰੋ।'],'Micro and small units can get credit without collateral or a third-party guarantee.':['सूक्ष्म और लघु इकाइयों को बिना जमानत या तीसरे पक्ष की गारंटी के ऋण मिल सकता है।','ਸੂਖਮ ਅਤੇ ਛੋਟੇ ਯੂਨਿਟਾਂ ਨੂੰ ਬਿਨਾਂ ਜ਼ਮਾਨਤ ਜਾਂ ਤੀਜੀ ਧਿਰ ਦੀ ਗਾਰੰਟੀ ਦੇ ਕਰਜ਼ਾ ਮਿਲ ਸਕਦਾ ਹੈ।'],
+'Guarantee cover 75% (higher for women / micro units); one-time fee and yearly fee payable':['गारंटी कवर 75% (महिलाओं / सूक्ष्म इकाइयों के लिए अधिक); एकमुश्त और वार्षिक शुल्क देय','ਗਾਰੰਟੀ ਕਵਰ 75% (ਮਹਿਲਾਵਾਂ / ਸੂਖਮ ਯੂਨਿਟਾਂ ਲਈ ਵੱਧ); ਇੱਕ ਵਾਰ ਅਤੇ ਸਾਲਾਨਾ ਫੀਸ ਦੇਣੀ ਹੋਵੇਗੀ'],'For SC / ST and women entrepreneurs only.':['केवल एससी / एसटी और महिला उद्यमियों के लिए।','ਸਿਰਫ਼ ਐੱਸਸੀ / ਐੱਸਟੀ ਅਤੇ ਮਹਿਲਾ ਉੱਦਮੀਆਂ ਲਈ।'],
+'Only new (greenfield) units qualify.':['केवल नई (ग्रीनफील्ड) इकाइयाँ पात्र हैं।','ਸਿਰਫ਼ ਨਵੇਂ (ਗ੍ਰੀਨਫੀਲਡ) ਯੂਨਿਟ ਯੋਗ ਹਨ।'],'New unit by an SC / ST or woman entrepreneur in manufacturing, services or trading.':['एससी / एसटी या महिला उद्यमी की नई इकाई — विनिर्माण, सेवा या व्यापार।','ਐੱਸਸੀ / ਐੱਸਟੀ ਜਾਂ ਮਹਿਲਾ ਉੱਦਮੀ ਦਾ ਨਵਾਂ ਯੂਨਿਟ — ਨਿਰਮਾਣ, ਸੇਵਾ ਜਾਂ ਵਪਾਰ।'],
+'For micro food-processing units (existing units upgrading, and new ones in the same cluster).':['सूक्ष्म खाद्य प्रसंस्करण इकाइयों के लिए (उन्नयन करने वाली मौजूदा और उसी क्लस्टर की नई)।','ਸੂਖਮ ਖੁਰਾਕ ਪ੍ਰੋਸੈਸਿੰਗ ਯੂਨਿਟਾਂ ਲਈ (ਅੱਪਗ੍ਰੇਡ ਕਰ ਰਹੇ ਮੌਜੂਦਾ ਅਤੇ ਉਸੇ ਕਲੱਸਟਰ ਦੇ ਨਵੇਂ)।'],
+'Members of a self-help group can borrow through the SHG, village organisation or cluster federation, and enterprises can get support under the mission.':['स्वयं सहायता समूह के सदस्य समूह, ग्राम संगठन या क्लस्टर महासंघ के माध्यम से ऋण ले सकते हैं और मिशन के तहत उद्यम सहायता मिल सकती है।','ਸਵੈ-ਸਹਾਇਤਾ ਸਮੂਹ ਦੇ ਮੈਂਬਰ ਸਮੂਹ, ਪਿੰਡ ਸੰਗਠਨ ਜਾਂ ਕਲੱਸਟਰ ਫੈਡਰੇਸ਼ਨ ਰਾਹੀਂ ਕਰਜ਼ਾ ਲੈ ਸਕਦੇ ਹਨ ਅਤੇ ਮਿਸ਼ਨ ਅਧੀਨ ਉੱਦਮ ਸਹਾਇਤਾ ਮਿਲ ਸਕਦੀ ਹੈ।'],
+'Most states give capital subsidy, interest subvention, stamp-duty or power concessions to new units.':['अधिकांश राज्य नई इकाइयों को पूँजी अनुदान, ब्याज छूट, स्टाम्प शुल्क या बिजली रियायतें देते हैं।','ਬਹੁਤੇ ਰਾਜ ਨਵੇਂ ਯੂਨਿਟਾਂ ਨੂੰ ਪੂੰਜੀ ਸਬਸਿਡੀ, ਵਿਆਜ ਛੋਟ, ਸਟੈਂਪ ਡਿਊਟੀ ਜਾਂ ਬਿਜਲੀ ਰਿਆਇਤਾਂ ਦਿੰਦੇ ਹਨ।'],'State MSME policy':['राज्य एमएसएमई नीति','ਰਾਜ ਐੱਮਐੱਸਐੱਮਈ ਨੀਤੀ'],'Check your state industries department / DIC':['अपने राज्य उद्योग विभाग / जिला उद्योग केंद्र से पूछें','ਆਪਣੇ ਰਾਜ ਦੇ ਉਦਯੋਗ ਵਿਭਾਗ / ਜ਼ਿਲ੍ਹਾ ਉਦਯੋਗ ਕੇਂਦਰ ਤੋਂ ਪੁੱਛੋ'],
+'Scheme limits, subsidy rates and eligibility change often. These are working defaults — confirm with the bank branch or the official scheme portal before you plan around them.':['योजना की सीमाएँ, अनुदान दरें और पात्रता अक्सर बदलती हैं। ये कार्यकारी मान हैं — योजना बनाने से पहले बैंक शाखा या आधिकारिक पोर्टल से पुष्टि करें।','ਸਕੀਮ ਦੀਆਂ ਹੱਦਾਂ, ਸਬਸਿਡੀ ਦਰਾਂ ਅਤੇ ਯੋਗਤਾ ਅਕਸਰ ਬਦਲਦੀਆਂ ਹਨ। ਇਹ ਕਾਰਜਕਾਰੀ ਮੁੱਲ ਹਨ — ਯੋਜਨਾ ਬਣਾਉਣ ਤੋਂ ਪਹਿਲਾਂ ਬੈਂਕ ਸ਼ਾਖਾ ਜਾਂ ਸਰਕਾਰੀ ਪੋਰਟਲ ਤੋਂ ਪੁਸ਼ਟੀ ਕਰੋ।'],
+'🧮 Loan explainer — know what you will pay':['🧮 ऋण समझें — जानें कितना चुकाना होगा','🧮 ਕਰਜ਼ਾ ਸਮਝੋ — ਜਾਣੋ ਕਿੰਨਾ ਮੋੜਨਾ ਹੈ'],'Loan amount ₹':['ऋण राशि ₹','ਕਰਜ਼ਾ ਰਕਮ ₹'],'Interest % a year':['ब्याज % वार्षिक','ਵਿਆਜ % ਸਾਲਾਨਾ'],'Total months (incl. moratorium)':['कुल माह (अधिस्थगन सहित)','ਕੁੱਲ ਮਹੀਨੇ (ਮੋਰਾਟੋਰੀਅਮ ਸਮੇਤ)'],'Moratorium (interest-only) months':['अधिस्थगन (केवल ब्याज) माह','ਮੋਰਾਟੋਰੀਅਮ (ਸਿਰਫ਼ ਵਿਆਜ) ਮਹੀਨੇ'],
+'Processing fee %':['प्रसंस्करण शुल्क %','ਪ੍ਰੋਸੈਸਿੰਗ ਫੀਸ %'],'Penal interest % a year':['दंड ब्याज % वार्षिक','ਜੁਰਮਾਨਾ ਵਿਆਜ % ਸਾਲਾਨਾ'],'Days late (what-if)':['देरी के दिन (मान लें)','ਦੇਰੀ ਦੇ ਦਿਨ (ਮੰਨ ਲਓ)'],'Part-prepayment ₹ (what-if)':['आंशिक पूर्व-भुगतान ₹ (मान लें)','ਅੰਸ਼ਕ ਪੇਸ਼ਗੀ ਭੁਗਤਾਨ ₹ (ਮੰਨ ਲਓ)'],'Prepay in month no.':['किस माह में पूर्व-भुगतान','ਕਿਹੜੇ ਮਹੀਨੇ ਪੇਸ਼ਗੀ ਭੁਗਤਾਨ'],
+'In simple words':['सरल शब्दों में','ਸੌਖੇ ਸ਼ਬਦਾਂ ਵਿੱਚ'],'Monthly instalment (EMI)':['मासिक किस्त (ईएमआई)','ਮਹੀਨਾਵਾਰ ਕਿਸ਼ਤ (ਈਐੱਮਆਈ)'],'Total interest':['कुल ब्याज','ਕੁੱਲ ਵਿਆਜ'],'Fees':['शुल्क','ਫੀਸ'],'Total to repay':['कुल चुकाना','ਕੁੱਲ ਮੋੜਨਾ'],'Year by year':['वर्ष-दर-वर्ष','ਸਾਲ-ਦਰ-ਸਾਲ'],'Principal ₹':['मूलधन ₹','ਮੂਲ ₹'],'Interest ₹':['ब्याज ₹','ਵਿਆਜ ₹'],'Balance ₹':['शेष ₹','ਬਕਾਇਆ ₹'],
+'A working illustration with equal monthly instalments after the moratorium. Your bank\'s sanction letter, its interest-reset rules and charges decide the real figures.':['अधिस्थगन के बाद समान मासिक किस्तों वाला कार्यकारी उदाहरण। वास्तविक आँकड़े बैंक के स्वीकृति पत्र, ब्याज-पुनर्निर्धारण नियमों और शुल्कों से तय होंगे।','ਮੋਰਾਟੋਰੀਅਮ ਤੋਂ ਬਾਅਦ ਬਰਾਬਰ ਮਹੀਨਾਵਾਰ ਕਿਸ਼ਤਾਂ ਵਾਲੀ ਕਾਰਜਕਾਰੀ ਮਿਸਾਲ। ਅਸਲ ਅੰਕੜੇ ਬੈਂਕ ਦੇ ਮਨਜ਼ੂਰੀ ਪੱਤਰ, ਵਿਆਜ ਮੁੜ-ਨਿਰਧਾਰਨ ਨਿਯਮਾਂ ਅਤੇ ਫੀਸਾਂ ਤੇ ਨਿਰਭਰ ਹਨ।']
+});
+
+I18N.add({'things to fix':['सुधार योग्य बातें','ਸੁਧਾਰ ਵਾਲੀਆਂ ਗੱਲਾਂ'],'what do you want to do?':['आप क्या करना चाहते हैं?','ਤੁਸੀਂ ਕੀ ਕਰਨਾ ਚਾਹੁੰਦੇ ਹੋ?'],'+ sale':['+ बिक्री','+ ਵਿਕਰੀ'],'+ purchase':['+ खरीद','+ ਖਰੀਦ'],'+ receipt':['+ प्राप्ति','+ ਪ੍ਰਾਪਤੀ'],'+ payment':['+ भुगतान','+ ਭੁਗਤਾਨ'],'big text':['बड़े अक्षर','ਵੱਡੇ ਅੱਖਰ'],'normal text':['सामान्य अक्षर','ਆਮ ਅੱਖਰ'],'simple mode':['सरल मोड','ਸਰਲ ਮੋਡ'],'full mode':['पूर्ण मोड','ਪੂਰਾ ਮੋਡ'],'guide':['मार्गदर्शन','ਗਾਈਡ'],'↶ undo':['↶ पूर्ववत','↶ ਵਾਪਸ'],'today:':['आज:','ਅੱਜ:']});
+
 /* ===== MSME Books: Hindi & Punjabi help packs (guide, tour, suggestions, Ask-Help knowledge) ===== */
 (function(){
 const P={};
@@ -1511,7 +1695,7 @@ I18N.PACK=P;
 window.HELP_CFG={
  key:'msmebooks',name:'MSME Books & Bank Pack',version:APP_VERSION,date:APP_DATE,versionUrl:'msme-books-version.json',
  byline:'Developed by Anil Sharma, Former General Manager, Central Bank of India.',email:'anilrajhor@gmail.com',
- changelog:[{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ changelog:[{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
  getTab:()=>tab,goTab:t=>{tab=t;render()},
  guide:{
  dash:{title:'Dashboard — your business at a glance',intro:'This is the home screen. It shows the main figures from your books. <b>Demo data is loaded</b> so you can explore safely; erase it when you are ready to enter your own business.',
