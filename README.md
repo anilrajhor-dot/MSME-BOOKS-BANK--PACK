@@ -7,6 +7,7 @@ profit and loss, balance sheet, annexures and the bank drawing-power statement. 
 
 - Works in the phone or computer browser, no sign-up; data stays on your device
 - Built-in help, voice, step-by-step lessons and practice data (can be erased and reloaded)
+- **v1.3.0 adds Smart Tools:** speak or type an entry in English / Hindi / Punjabi, bill photo capture, GST / TDS / EMI due-date reminders with WhatsApp follow-up to late-paying customers, one-tap backup to Google Drive via the share sheet, and an installable offline app.
 - **v1.2.1 adds fixed-asset disposal (sale value, gain/loss voucher).** **v1.2:** cash-flow & funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation, FIFO / batch / stock ledger, MIS dashboard, schedules, branches & cost centres, maker-checker approval, Smart Query
 - Update message appears automatically when a new version is published
 
@@ -15,7 +16,7 @@ profit and loss, balance sheet, annexures and the bank drawing-power statement. 
 Developed by Anil Sharma, Former General Manager, Central Bank of India. anilrajhor@gmail.com
 
 ## Publishing (GitHub Pages)
-1. Upload `index.html` and `msme-books-version.json` to the repository root.
+1. Upload ALL files (`index.html`, `msme-books-version.json`, `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png`) to the repository root.
 2. Settings -> Pages -> Deploy from branch `main` / root.
 3. New release: replace `index.html`, then raise `version` in `msme-books-version.json`.
    Users see a green "Update now" bar.

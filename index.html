@@ -3,6 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14213d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
 <title>MSME Books &amp; Bank Pack</title>
 <style>
 :root{--ink:#14213d;--teal:#0f766e;--teal2:#14b8a6;--bg:#f3f6f9;--card:#fff;--line:#d9e1e8;--mut:#5b6b7b;--red:#b91c1c;--amb:#b45309;--grn:#15803d}
@@ -42,6 +47,7 @@ td input,td select{padding:4px 6px;min-width:70px}
 footer{text-align:center;color:var(--mut);font-size:12px;padding:14px}
 .rtitle{text-align:center;margin:4px 0 10px}.rtitle b{font-size:16px;display:block}
 @media print{header,.noprint,footer{display:none!important}body{background:#fff}main{padding:0}.card{border:0;padding:0}}
+.sub{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.sub button{border:1px solid var(--line,#cbd5e1);background:#fff;padding:7px 12px;border-radius:16px;font-size:13px;cursor:pointer}.sub button.on{background:#14213d;color:#fff;border-color:#14213d}
 </style>
 </head>
 <body>
@@ -50,7 +56,7 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:14px}
 <footer><b>Developed by Anil Sharma, Former General Manager, Central Bank of India.</b> · anilrajhor@gmail.com<br>Version <span id="verFoot"></span> · Offline app · data stays in this browser · take regular backups (Setup tab)</footer>
 <script>
 "use strict";
-const APP_VERSION='1.2.1',APP_DATE='2026-12-09';
+const APP_VERSION='1.3.0',APP_DATE='2026-12-09';
 /* ============ DATA MODEL ============ */
 const GROUPS={
  CAP:['Capital & Reserves','L'],USL:['Unsecured Loans (promoters / relatives)','L'],TL:['Term Loans','L'],CC:['Working Capital Loans (CC/OD)','L'],
@@ -234,11 +240,11 @@ function bankPack(){
   ratios:{currentRatio:R.cr,tolTnw:R.tolTnw,tolAtnw:R.tolAtnw,gpMargin:R.gpm,npMargin:R.npm,interestCover:R.icr}};
 }
 /* ============ UI ============ */
-const TABS=[['dash','Dashboard'],['setup','Setup'],['ledgers','Ledgers'],['vouch','Vouchers'],['stock','Stock'],['assets','Assets'],['reports','Reports'],['comp','GST / TDS / BRS'],['dp','Bank DP'],['pack','Bank Pack']];
+const TABS=[['dash','Dashboard'],['setup','Setup'],['ledgers','Ledgers'],['vouch','Vouchers'],['stock','Stock'],['assets','Assets'],['reports','Reports'],['comp','GST / TDS / BRS'],['tools','Smart Tools'],['dp','Bank DP'],['pack','Bank Pack']];
 let tab='dash',UI={vtype:'Sales',jrows:4,rep:'tb',vq:'',vf:'',ledStmt:''};
 function renderNav(){$('nav').innerHTML=TABS.map(t=>`<button class="${t[0]===tab?'on':''}" data-tab="${t[0]}">${t[1]}</button>`).join('');$('hdrEntity').textContent=S.cfg.name?'· '+S.cfg.name:'';$('verTag').textContent='v'+APP_VERSION;if($('langBox')&&window.I18N)$('langBox').innerHTML=I18N.switcher()}
-const VIEWS={dash:()=>vDash(),setup:()=>vSetup(),ledgers:()=>vLedgers(),vouch:()=>vVouch(),stock:()=>vStock(),assets:()=>vAssets(),reports:()=>vReports(),comp:()=>vComp(),dp:()=>vDP(),pack:()=>vPack()};
-function demoBar(){return S.demo?`<div class="note noprint" style="background:#fff3cd;border-color:#f0d27a">🧪 <b>You are looking at DEMO data.</b> Practise freely — nothing here is real. <button class="btn sm" data-act="tour">▶ Learn step-by-step</button> <button class="btn sm red" data-act="eraseDemo">Erase demo data &amp; start my business</button></div>`:''}
+const VIEWS={dash:()=>vDash(),setup:()=>vSetup(),ledgers:()=>vLedgers(),vouch:()=>vVouch(),stock:()=>vStock(),assets:()=>vAssets(),reports:()=>vReports(),comp:()=>vComp(),tools:()=>vTools(),dp:()=>vDP(),pack:()=>vPack()};
+function demoBar(){return remindBar()+(S.demo?`<div class="note noprint" style="background:#fff3cd;border-color:#f0d27a">🧪 <b>You are looking at DEMO data.</b> Practise freely — nothing here is real. <button class="btn sm" data-act="tour">▶ Learn step-by-step</button> <button class="btn sm red" data-act="eraseDemo">Erase demo data &amp; start my business</button></div>`:'')}
 function render(){renderNav();$('main').innerHTML=demoBar()+VIEWS[tab]();window.scrollTo(0,0);if(window.HELP)HELP.refresh();if(window.I18N)I18N.applyAll()}
 function rerender(){const y=window.scrollY;$('main').innerHTML=demoBar()+VIEWS[tab]();window.scrollTo(0,y);renderNav();if(window.HELP)HELP.refresh();if(window.I18N)I18N.applyAll()}
 document.addEventListener('click',e=>{
@@ -876,6 +882,191 @@ function stockExtra(sk,b){
  ${lg.map(r=>ROW([dd(r.date),esc(r.ref||''),esc(r.batch||''),esc(r.expiry||''),N(r.inq),N(r.outq),N(r.bq),N(r.bv)])).join('')||'<tr><td colspan=8>No movements</td></tr>'}</table></div></div>
  <div class="card"><h2>Batch / lot-wise stock</h2><div class="tw stmt"><table><tr><th>Item</th><th>Batch / lot / serial</th><th>Expiry</th><th class="n">Qty</th></tr>${br.map(r=>ROW([esc(r.sku),esc(r.batch),esc(r.exp),N(r.q)])).join('')||'<tr><td colspan=4>No batch-tagged movements. Enter a batch no. when posting a purchase or sale with a stock item.</td></tr>'}</table></div></div>`}
 
+/* ===== v1.3 SMART TOOLS (MSME): quick entry, bill capture, reminders, backup & install ===== */
+const T13={sub:'qe',qe:{text:'',res:null},bills:null};
+const _dg=s=>String(s).replace(/[०-९]/g,c=>c.charCodeAt(0)-0x966).replace(/[੦-੯]/g,c=>c.charCodeAt(0)-0xA66);
+const KW13={
+ Sales:['sold','sale','sell','sells','becha','bechi','bech','बेचा','बेची','बेचे','बिक्री','ਵੇਚਿਆ','ਵੇਚੀ','ਵੇਚੇ','ਵਿਕਰੀ','ਵਿਕਿਆ'],
+ Purchase:['bought','purchase','purchased','buy','kharida','kharidi','kharid','खरीदा','खरीदी','खरीदे','खरीद','ਖਰੀਦਿਆ','ਖਰੀਦੀ','ਖਰੀਦ'],
+ Receipt:['received','receive','receipt','collected','mila','mile','mili','prapt','मिला','मिले','मिली','प्राप्त','वसूल','वसूली','ਮਿਲਿਆ','ਮਿਲੇ','ਮਿਲੀ','ਪ੍ਰਾਪਤ','ਵਸੂਲ'],
+ Payment:['paid','pay','payment','paying','diya','diye','di','chukaya','दिया','दिए','दी','भुगतान','चुकाया','ਦਿੱਤਾ','ਦਿੱਤੇ','ਦਿੱਤੀ','ਭੁਗਤਾਨ','ਚੁਕਾਇਆ','ਅਦਾ']};
+const SYN13={'वेतन':'salary','तनख्वाह':'salary','ਤਨਖਾਹ':'salary','ਤਨਖ਼ਾਹ':'salary','मजदूरी':'wages','मज़दूरी':'wages','ਮਜ਼ਦੂਰੀ':'wages','बिजली':'power','ਬਿਜਲੀ':'power','किराया':'rent','ਕਿਰਾਇਆ':'rent','ब्याज':'interest','ਵਿਆਜ':'interest','भाड़ा':'freight','ਭਾੜਾ':'freight','नकद':'cash','ਨਕਦ':'cash','बैंक':'bank','ਬੈਂਕ':'bank'};
+const STOP13=new Set(['ltd','pvt','and','the','private','limited','a/c','trade','sundry','expenses','exp']);
+function qeTokens(txt){return _dg(txt).toLowerCase().split(/[\s,;:।]+/).map(t=>t.replace(/^[.₹]+|[.]+$/g,'')).filter(Boolean).map(t=>SYN13[t]||t)}
+function qeAmount(txt){
+ const s=_dg(txt).replace(/₹|rs\.?|rupees?|रुपये|रुपए|ਰੁਪਏ/gi,' ');
+ const re=/(\d[\d,]*\.?\d*)\s*(crore|cr|करोड़|करोड|ਕਰੋੜ|lakhs?|lacs?|lac|लाख|ਲੱਖ|thousand|k|हज़ार|हजार|ਹਜ਼ਾਰ)?(?![\p{L}\d])/giu;
+ let m;while((m=re.exec(s))){let v=parseFloat(m[1].replace(/,/g,''));if(!isFinite(v)||v<=0)continue;const u=(m[2]||'').toLowerCase();
+  if(/^(crore|cr|करोड़|करोड|ਕਰੋੜ)$/.test(u))v*=1e7;else if(/^(lakhs?|lacs?|lac|लाख|ਲੱਖ)$/.test(u))v*=1e5;else if(/^(thousand|k|हज़ार|हजार|ਹਜ਼ਾਰ)$/.test(u))v*=1e3;
+  return Math.round(v*100)/100}
+ return 0}
+function qeMatch(tokens,groups){let best=null,bs=0;
+ S.ledgers.forEach(l=>{if(groups&&!groups.includes(l.group))return;
+  const nt=l.name.toLowerCase().split(/[^a-z0-9ऀ-ॿ਀-੿]+/).filter(w=>w.length>=3&&!STOP13.has(w));let sc=0;
+  nt.forEach(w=>{if(tokens.some(t=>t===w||(t.length>=4&&w.length>=4&&(w.startsWith(t.slice(0,4))||t.startsWith(w.slice(0,4))))))sc++});
+  if(sc>bs){bs=sc;best=l}});
+ return bs>0?best:null}
+function qeParse(txt){
+ const tk=qeTokens(txt);const sc={Receipt:0,Purchase:0,Sales:0,Payment:0};
+ Object.keys(KW13).forEach(t=>{tk.forEach(w=>{if(KW13[t].includes(w))sc[t]++})});
+ let type='Payment',b=0;['Receipt','Purchase','Sales','Payment'].forEach(t=>{if(sc[t]>b){b=sc[t];type=t}});
+ const nonCash=Object.keys(GROUPS).filter(g=>g!=='CASH'&&g!=='STK');
+ const prim=type==='Sales'||type==='Receipt'?['DEBT']:['CRED'];
+ const p=qeMatch(tk,prim)||qeMatch(tk,nonCash);
+ const cash=S.ledgers.filter(l=>l.group==='CASH');
+ const bank=(tk.includes('cash')?cash.find(l=>/cash/i.test(l.name)):cash.find(l=>/bank/i.test(l.name)))||cash[0];
+ return {type,party:p?p.code:'',amt:qeAmount(txt),narr:String(txt).trim().slice(0,90),bank:bank?bank.code:'',found:b>0}}
+function applyToVoucher(o){
+ UI.vtype=o.type;tab='vouch';render();
+ const set=(id,v)=>{const e=$(id);if(e&&v!==undefined&&v!==null&&v!==''){e.value=v}};
+ if(o.type==='Sales'||o.type==='Purchase'){set('vParty',o.party);set('vAmt',o.amt);if(o.gst!=null)set('vGst',o.gst);const lg=S.ledgers.find(l=>l.group===(o.type==='Sales'?'SALES':'PUR'));if(lg)set('vLed',lg.code);if(o.bill)set('vBill',o.bill)}
+ else{set('vA',o.bank);set('vB',o.party);set('vAmt',o.amt)}
+ set('vNarr',o.narr);if(o.date&&o.date>=S.cfg.fyStart&&o.date<=S.cfg.fyEnd)set('vDate',o.date);
+ toast('Filled in the voucher form — check it and press Post')}
+/* ---- bills ---- */
+function bills(){if(!T13.bills){try{T13.bills=JSON.parse(localStorage.getItem('msmebooks_bills_v1')||'[]')}catch(e){T13.bills=[]}}return T13.bills}
+function saveBills(){try{localStorage.setItem('msmebooks_bills_v1',JSON.stringify(T13.bills));return true}catch(e){toast('Phone storage is full — delete old bills or export them first',1);return false}}
+function shrinkImg(file,cb){const rd=new FileReader();rd.onload=()=>{const im=new Image();im.onload=()=>{const m=1100,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.max(1,Math.round(im.width*k));c.height=Math.max(1,Math.round(im.height*k));c.getContext('2d').drawImage(im,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.6))};im.onerror=()=>toast('Could not read this image',1);im.src=rd.result};rd.readAsDataURL(file)}
+function parseBill(t){
+ const s=_dg(t),o={};
+ const d=s.match(/(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4}|\d{2})/);
+ if(d){let y=d[3];if(y.length===2)y='20'+y;const mm=('0'+d[2]).slice(-2),dd=('0'+d[1]).slice(-2);if(+mm>=1&&+mm<=12&&+dd>=1&&+dd<=31)o.date=y+'-'+mm+'-'+dd}
+ const g=s.toUpperCase().match(/\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]\b/);if(g)o.gstin=g[0];
+ const n=s.match(/(?:invoice|inv|bill)\s*(?:no\.?|number|#)\s*[.:#\-]*\s*([A-Z0-9\/\-]*\d[A-Z0-9\/\-]*)/i);if(n)o.no=n[1];
+ const nums=l=>(l.match(/\d[\d,]*\.\d{1,2}|\d[\d,]{2,}/g)||[]).map(x=>parseFloat(x.replace(/,/g,''))).filter(x=>isFinite(x));
+ let best=0;s.split(/\n/).forEach(l=>{if(/total|grand|net\s*pay|amount\s*payable|payable/i.test(l)){nums(l).forEach(x=>{if(x>best)best=x})}});
+ if(!best){nums(s).forEach(x=>{if(x>best&&x<1e8)best=x})}
+ if(best)o.amt=best;return o}
+function t13Bill(){
+ const L=bills();const cred=S.ledgers.filter(l=>l.group==='CRED');
+ const cards=L.map(b=>`<div class="card" style="border:1px solid var(--line)"><div class="row2"><div>${b.img&&b.img.startsWith('data:image')?`<img src="${b.img}" style="max-width:100%;max-height:170px;border-radius:6px">`:`<div style="font-size:42px">📄</div><small>${esc(b.name)}</small>`}</div>
+ <div class="row2">${field('Bill date',`<input type="date" value="${esc(b.date||'')}" onchange="ACT.billSet('${b.id}','date',this.value)">`)}${field('Bill no.',`<input value="${esc(b.no||'')}" onchange="ACT.billSet('${b.id}','no',this.value)">`)}
+ ${field('Supplier GSTIN',`<input value="${esc(b.gstin||'')}" onchange="ACT.billSet('${b.id}','gstin',this.value)">`)}${field('Supplier (ledger)',`<select onchange="ACT.billSet('${b.id}','party',this.value)"><option value="">- choose -</option>${opt(cred.map(l=>[l.code,l.code+' - '+l.name]),b.party||'')}</select>`)}
+ ${field('Bill total ₹ (incl. GST)',`<input type="number" step="0.01" value="${esc(b.amt||'')}" onchange="ACT.billSet('${b.id}','amt',this.value)">`)}${field('GST % on bill',`<input type="number" value="${esc(b.gst==null?S.cfg.gstRate:b.gst)}" onchange="ACT.billSet('${b.id}','gst',this.value)">`)}</div></div>
+ <button class="btn sm" data-act="billOcr" data-arg="${b.id}">🔍 Read text from photo</button> <button class="btn sm alt" data-act="billVoucher" data-arg="${b.id}">➜ Make voucher</button> <button class="btn sm red" data-act="billDel" data-arg="${b.id}">Delete</button></div>`).join('');
+ return `<div class="card"><h2>📷 Bill capture</h2><p>Photograph or pick a purchase bill. It is saved on this phone, and you can fill the voucher from it. Reading the text from the photo needs internet the first time; without it, simply type the date, number and total.</p>
+ <label class="btn" style="display:inline-block">📷 Take photo<input type="file" accept="image/*" capture="environment" style="display:none" onchange="ACT.billAdd(this)"></label>
+ <label class="btn alt" style="display:inline-block">Choose photo / PDF<input type="file" accept="image/*,application/pdf" multiple style="display:none" onchange="ACT.billAdd(this)"></label>
+ <button class="btn alt sm" data-act="billExport">Export bills</button><label class="btn alt sm" style="display:inline-block">Import bills<input type="file" accept=".json" style="display:none" onchange="ACT.billImport(this)"></label>
+ <div class="note">Bills stay in this browser only (not inside the normal backup) — use <b>Export bills</b> to keep a copy. PDFs are stored as attachments; text can be read from photos only. Always check the amount before posting.</div></div>${cards||'<div class="card">No bills yet.</div>'}`}
+/* ---- reminders ---- */
+const D13=s=>new Date(s+'T00:00:00Z'),I13=d=>d.toISOString().slice(0,10),addD13=(s,n)=>{const d=D13(s);d.setUTCDate(d.getUTCDate()+n);return I13(d)};
+function addM13(s,k){const d=D13(s),day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+k);const dim=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,dim));return I13(d)}
+function dueList(horizon){
+ const t0=today(),end=addD13(t0,horizon),out=[];S.rem=S.rem||[];
+ const push=(date,title,kind)=>{if(date>=t0&&date<=end)out.push({date,title,kind,std:1})};
+ for(let m=0;m<=Math.ceil(horizon/28)+1;m++){const ym=addM13(t0.slice(0,7)+'-01',m).slice(0,7);
+  push(ym+'-07','Deposit TDS deducted in the previous month','TDS');push(ym+'-11','GSTR-1 — outward supplies (monthly filers)','GST');push(ym+'-15','PF / ESI contribution (if registered)','Labour');push(ym+'-20','GSTR-3B — summary return and tax payment','GST')}
+ const y0=+t0.slice(0,4);
+ for(let y=y0;y<=y0+1;y++)[['-07-31','TDS return — quarter 1'],['-10-31','TDS return — quarter 2'],['-01-31','TDS return — quarter 3'],['-05-31','TDS return — quarter 4'],['-06-15','Advance tax — 15%'],['-09-15','Advance tax — 45% (cumulative)'],['-12-15','Advance tax — 75% (cumulative)'],['-03-15','Advance tax — 100%'],['-07-31','Income-tax return (non-audit cases)'],['-10-31','Income-tax return (tax-audit cases)'],['-12-31','GSTR-9 annual return']].forEach(r=>push(y+r[0],r[1],'Tax'));
+ S.rem.forEach(r=>{if(r.done||!r.date)return;let d=r.date;
+  if(r.rep==='none'||!r.rep){if(d<t0)out.push({date:d,title:r.title,kind:r.kind,id:r.id,amt:r.amt,overdue:1});else if(d<=end)out.push({date:d,title:r.title,kind:r.kind,id:r.id,amt:r.amt});return}
+  let n=0;while(d<t0&&n<600){d=addM13(d,r.rep==='monthly'?1:12);n++}if(d<=end)out.push({date:d,title:r.title,kind:r.kind,id:r.id,amt:r.amt,rep:r.rep})});
+ return out.sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)}
+function remindBar(){
+ if(typeof tab==='undefined'||tab!=='dash')return '';
+ const t0=today();let h='';
+ const it=dueList(10).filter(x=>x.overdue||daysBetween(t0,x.date)<=3).slice(0,4);
+ if(it.length)h+=`<div class="note noprint" style="background:#fff7ed;border-color:#fdba74">⏰ <b>Due soon:</b> ${it.map(x=>esc(x.title)+' ('+(x.overdue?'overdue':dd(x.date))+')').join(' · ')} <button class="btn sm alt" data-act="t13go" data-arg="rem">Open reminders</button></div>`;
+ let lb='';try{lb=localStorage.getItem('msmebooks_lastbackup')||''}catch(e){}
+ if(!S.demo&&S.vouchers.length>5&&(!lb||daysBetween(lb,t0)>7))h+=`<div class="note noprint" style="background:#ecfeff;border-color:#67e8f9">💾 ${lb?'Last backup was '+daysBetween(lb,t0)+' days ago.':'No backup taken yet.'} <button class="btn sm" data-act="bakShare">Back up now</button></div>`;
+ return h}
+function waLink(code,name,rows){
+ const ph=(S.phones&&S.phones[code]||'').replace(/\D/g,'');if(!ph)return '';
+ const p=ph.length===10?'91'+ph:ph,tot=rows.reduce((a,r)=>a+r.amt,0),old=rows.reduce((a,r)=>r.age>a.age?r:a,rows[0]),firm=S.cfg.name||'';
+ const A=fmt(tot),L=(window.I18N&&I18N.lang)||'en';
+ const m={en:`Dear ${name}, as per our records ₹${A} is outstanding (oldest invoice ${old.no}, dated ${dd(old.date)}, ${old.age} days). Kindly arrange payment. — ${firm}`,
+ hi:`प्रिय ${name}, हमारे खाते के अनुसार ₹${A} बकाया है (सबसे पुराना बिल ${old.no}, दिनांक ${dd(old.date)}, ${old.age} दिन)। कृपया भुगतान करें। — ${firm}`,
+ pa:`ਪਿਆਰੇ ${name}, ਸਾਡੇ ਖਾਤੇ ਅਨੁਸਾਰ ₹${A} ਬਕਾਇਆ ਹੈ (ਸਭ ਤੋਂ ਪੁਰਾਣਾ ਬਿੱਲ ${old.no}, ਮਿਤੀ ${dd(old.date)}, ${old.age} ਦਿਨ)। ਕਿਰਪਾ ਕਰਕੇ ਭੁਗਤਾਨ ਕਰੋ। — ${firm}`}[L];
+ return 'https://wa.me/'+p+'?text='+encodeURIComponent(m)}
+function t13Rem(){
+ const t0=today(),L=dueList(60);
+ const col=x=>{const n=daysBetween(t0,x.date);return x.overdue||n<=0?'#fee2e2':n<=3?'#fef3c7':'transparent'};
+ const rows=L.map(x=>`<tr style="background:${col(x)}"><td>${dd(x.date)}</td><td>${x.overdue?'<b>OVERDUE</b> ':''}${esc(x.title)}${x.amt?' · ₹ '+fmt(x.amt):''}</td><td>${esc(x.kind||'')}</td><td>${x.id?(x.rep?'':`<button class="btn sm" data-act="remDone" data-arg="${x.id}">Done</button> `)+`<button class="btn sm red" data-act="remDel" data-arg="${x.id}">✕</button>`:''}</td></tr>`).join('');
+ const b=books(),ag=ageing(b,clampDate(t0));const by={};ag.rows.filter(r=>r.age>30).forEach(r=>{(by[r.code]=by[r.code]||[]).push(r)});
+ const fu=Object.keys(by).map(c=>{const rs=by[c],tot=rs.reduce((a,r)=>a+r.amt,0),nm=rs[0].party,lk=waLink(c,nm,rs);
+  return `<tr><td>${esc(nm)}</td><td class="n">${fmt(tot)}</td><td class="n">${Math.max(...rs.map(r=>r.age))}</td><td><input style="width:120px" inputmode="tel" placeholder="Mobile no." value="${esc((S.phones||{})[c]||'')}" onchange="ACT.setPhone('${c}',this.value)"></td><td>${lk?`<a class="btn sm" target="_blank" rel="noopener" href="${lk}">WhatsApp</a>`:'<small>enter mobile</small>'}</td></tr>`}).join('');
+ return `<div class="card"><h2>⏰ Due dates — next 60 days</h2><div class="tw"><table><tr><th>Date</th><th>What</th><th>Type</th><th></th></tr>${rows||'<tr><td colspan=4>Nothing due.</td></tr>'}</table></div>
+ <button class="btn alt" data-act="icsDownload">Add all to phone calendar (.ics)</button> <button class="btn alt" data-act="notifyAllow">Allow alerts on this phone</button>
+ <div class="note">Standard dates (GST 11th/20th, TDS 7th, advance tax, returns) are the usual due dates — governments extend or change them, so confirm with your CA. Alerts appear when you open the app; for alerts even when the app is closed, import the .ics file into your phone calendar.</div></div>
+ <div class="card"><h2>Add your own reminder</h2><div class="row3">${field('What','<input id="rmT" placeholder="e.g. Term loan EMI, Vehicle insurance">')}${field('Type','<select id="rmK"><option>Loan EMI</option><option>Insurance</option><option>Licence / registration</option><option>Other</option></select>')}${field('Date',`<input id="rmD" type="date" value="${t0}">`)}${field('Repeat','<select id="rmR"><option value="none">Once</option><option value="monthly">Every month</option><option value="yearly">Every year</option></select>')}${field('Amount ₹ (optional)','<input id="rmA" type="number">')}</div><button class="btn" data-act="remAdd">Add reminder</button></div>
+ <div class="card"><h2>📲 Customer payment follow-up (over 30 days)</h2><div class="tw"><table><tr><th>Customer</th><th class="n">Outstanding ₹</th><th class="n">Oldest (days)</th><th>Mobile</th><th></th></tr>${fu||'<tr><td colspan=5>No overdue customers.</td></tr>'}</table></div><div class="note">The WhatsApp button opens a ready message in the language selected at the top (English, Hindi or Punjabi). You press Send yourself — nothing is sent automatically.</div></div>`}
+/* ---- backup & install ---- */
+function markBackup(){try{localStorage.setItem('msmebooks_lastbackup',today())}catch(e){}}
+function t13Bak(){
+ let lb='';try{lb=localStorage.getItem('msmebooks_lastbackup')||''}catch(e){}
+ const ios=/iphone|ipad/i.test(navigator.userAgent);
+ const inst=window.__bip?`<button class="btn" data-act="installApp">📲 Install on home screen</button>`:`<p>${ios?'On iPhone: open this page in Safari → Share → <b>Add to Home Screen</b>.':'On Android Chrome: menu (⋮) → <b>Install app</b> / Add to Home screen. This works once the app is opened from its web address.'}</p>`;
+ return `<div class="card"><h2>💾 Backup & share</h2><p>Last backup: <b>${lb?dd(lb)+' ('+daysBetween(lb,today())+' days ago)':'never'}</b></p>
+ <button class="btn" data-act="bakShare">Back up now — share to Google Drive / WhatsApp / email</button>
+ <div class="note">Your phone's share sheet opens. Choose <b>Drive</b> (Save to Drive) to keep the file in your own Google account. If your phone does not offer sharing, the file is downloaded — upload it to Drive from the Files app. The app never logs in to Google on its own, so your books stay private.</div>
+ <label class="btn alt" style="display:inline-block">Restore from backup file<input type="file" accept=".json" style="display:none" onchange="ACT.restore(this)"></label></div>
+ <div class="card"><h2>📲 Install as an app</h2>${inst}<div class="note">Once installed, the app opens full-screen from your home screen and works without internet.</div></div>`}
+function vTools(){
+ const nav=`<div class="sub noprint">${[['qe','🎤 Quick entry'],['bill','📷 Bills'],['rem','⏰ Reminders'],['bak','💾 Backup & install']].map(x=>`<button class="${T13.sub===x[0]?'on':''}" data-act="t13go" data-arg="${x[0]}">${x[1]}</button>`).join('')}</div>`;
+ return nav+({qe:t13Qe,bill:t13Bill,rem:t13Rem,bak:t13Bak}[T13.sub]||t13Qe)()}
+function t13Qe(){
+ const r=T13.qe.res,nc=Object.keys(GROUPS).filter(g=>g!=='CASH'&&g!=='STK');
+ const pv=r?`<div class="card" style="background:#f0fdf4"><h3>What I understood</h3>${r.found?'':'<div class="note">I could not find a clear action word — please check the type.</div>'}<div class="row3">
+ ${field('Voucher type',`<select id="qeType">${opt(VT.filter(x=>x!=='Journal').map(x=>[x,x]),r.type)}</select>`)}
+ ${field('Party / ledger',`<select id="qeParty"><option value="">- choose -</option>${opt(S.ledgers.filter(l=>nc.includes(l.group)).map(l=>[l.code,l.code+' - '+l.name]),r.party)}</select>`)}
+ ${field('Amount ₹',`<input id="qeAmt" type="number" step="0.01" value="${r.amt||''}">`)}
+ ${field('Cash / bank',`<select id="qeBank">${opt(S.ledgers.filter(l=>l.group==='CASH').map(l=>[l.code,l.code+' - '+l.name]),r.bank)}</select>`)}
+ ${field('Narration',`<input id="qeNarr" value="${esc(r.narr)}">`)}</div><button class="btn" data-act="qeApply">➜ Fill voucher form</button></div>`:'';
+ return `<div class="card"><h2>🎤 Quick entry — speak or type</h2><p>Say or type one transaction in English, Hindi or Punjabi. Examples: <i>Sold 50,000 to Northern Agro</i> · <i>Received 20 thousand from Northern Agro</i> · <i>Paid wages 15000</i> · <i>50 हजार का माल बेचा</i>.</p>
+ <textarea id="qeText" rows="3" style="width:100%" oninput="T13.qe.text=this.value" placeholder="Speak or type here…">${esc(T13.qe.text)}</textarea>
+ <button class="btn" data-act="qeMic">🎤 Speak</button> <button class="btn alt" data-act="qeParse">Understand</button>
+ <div class="note">The 🎤 button uses your phone's voice typing in the language chosen at the top. Punjabi voice is missing on some phones — then use your keyboard's microphone key. The app only <b>fills the voucher form</b>; you check it and press Post, so nothing is booked by mistake.</div></div>${pv}`}
+/* ---- actions ---- */
+Object.assign(ACT,{
+ t13go(a){if(a==='rem'||a==='qe'||a==='bill'||a==='bak')T13.sub=a;tab='tools';render()},
+ qeParse(){T13.qe.text=($('qeText')||{}).value||T13.qe.text;if(!T13.qe.text.trim())return toast('Type or speak a transaction first',1);T13.qe.res=qeParse(T13.qe.text);rerender()},
+ qeMic(){const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return toast('Voice typing is not available in this browser — use your keyboard microphone',1);
+  const r=new SR();r.lang={hi:'hi-IN',pa:'pa-IN',en:'en-IN'}[(window.I18N&&I18N.lang)||'en']||'en-IN';r.interimResults=false;r.maxAlternatives=1;
+  r.onresult=e=>{const tx=e.results[0][0].transcript;T13.qe.text=((T13.qe.text||'')+' '+tx).trim();T13.qe.res=qeParse(T13.qe.text);rerender()};
+  r.onerror=e=>toast('Could not hear: '+(e.error||'error')+' — try the keyboard microphone',1);r.onstart=()=>toast('Listening…');try{r.start()}catch(e){toast('Voice could not start',1)}},
+ qeApply(){const g=id=>$(id)?$(id).value:'';applyToVoucher({type:g('qeType'),party:g('qeParty'),amt:num(g('qeAmt')),narr:g('qeNarr'),bank:g('qeBank')})},
+ billAdd(el){const fs=[...el.files];fs.forEach(f=>{
+   const add=img=>{bills().push({id:Date.now()+Math.floor(Math.random()*1000),name:f.name,added:today(),img,date:'',no:'',gstin:'',party:'',amt:'',gst:S.cfg.gstRate});if(saveBills())rerender();else bills().pop()};
+   if(/pdf/i.test(f.type)){if(f.size>900000)return toast('PDF is too large to keep on the phone (limit about 0.9 MB)',1);const rd=new FileReader();rd.onload=()=>add(rd.result);rd.readAsDataURL(f)}
+   else shrinkImg(f,add)});el.value=''},
+ billSet(id,k,v){const b=bills().find(x=>x.id==id);if(b){b[k]=v;saveBills()}},
+ billDel(id){if(!confirm('Delete this bill?'))return;T13.bills=bills().filter(x=>x.id!=id);saveBills();rerender()},
+ billExport(){download('MSME_bills_'+today()+'.json',JSON.stringify(bills()))},
+ billImport(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const a=JSON.parse(r.result);if(!Array.isArray(a))throw 0;const have=new Set(bills().map(x=>x.id));a.forEach(x=>{if(!have.has(x.id))bills().push(x)});saveBills();rerender();toast('Bills imported')}catch(e){toast('Not a bills file',1)}};r.readAsText(f)},
+ billOcr(id){const b=bills().find(x=>x.id==id);if(!b||!b.img||!b.img.startsWith('data:image'))return toast('Text can be read from photos only',1);
+  if(!navigator.onLine)return toast('Reading text needs internet the first time. Type the details instead.',1);toast('Reading the bill… please wait');
+  const run=()=>Tesseract.recognize(b.img,'eng').then(r=>{const p=parseBill(r.data.text);['date','no','gstin','amt'].forEach(k=>{if(p[k]&&!b[k])b[k]=p[k]});saveBills();rerender();toast('Done — please check every field')}).catch(()=>toast('Could not read the bill; type the details',1));
+  if(window.Tesseract)run();else{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';s.onload=run;s.onerror=()=>toast('Could not load the reader (no internet?)',1);document.head.appendChild(s)}},
+ billVoucher(id){const b=bills().find(x=>x.id==id);if(!b)return;const tot=num(b.amt);if(tot<=0)return toast('Enter the bill total first',1);const g=num(b.gst),tx=r2(tot/(1+g/100));
+  const cash=S.ledgers.find(l=>l.group==='CASH'&&/bank/i.test(l.name))||S.ledgers.find(l=>l.group==='CASH');
+  if(b.party)applyToVoucher({type:'Purchase',party:b.party,amt:tx,gst:g,narr:'Bill '+(b.no||'')+(b.gstin?' · GSTIN '+b.gstin:''),bill:b.no,date:b.date});
+  else applyToVoucher({type:'Payment',party:'',amt:tot,bank:cash&&cash.code,narr:'Bill '+(b.no||'')+(b.gstin?' · GSTIN '+b.gstin:''),date:b.date})},
+ remAdd(){const t=($('rmT').value||'').trim(),d=$('rmD').value;if(!t||!d)return toast('Enter what and the date',1);S.rem=S.rem||[];S.rem.push({id:Date.now(),title:t,kind:$('rmK').value,date:d,rep:$('rmR').value,amt:num($('rmA').value)});save();rerender();toast('Reminder added')},
+ remDone(id){const r=(S.rem||[]).find(x=>x.id==id);if(r){r.done=true;save();rerender()}},
+ remDel(id){S.rem=(S.rem||[]).filter(x=>x.id!=id);save();rerender()},
+ setPhone(c,v){S.phones=S.phones||{};S.phones[c]=v.trim();save();rerender()},
+ icsDownload(){const L=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//MSME Books//EN'];dueList(90).forEach((x,i)=>{const d=x.date.replace(/-/g,''),nx=addD13(x.date,1).replace(/-/g,''),tt=x.title.replace(/[,;\r\n]/g,' ');
+   L.push('BEGIN:VEVENT','UID:msme13-'+d+'-'+i+'@msmebooks','DTSTAMP:'+d+'T000000Z','DTSTART;VALUE=DATE:'+d,'DTEND;VALUE=DATE:'+nx,'SUMMARY:'+tt,'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:'+tt,'END:VALARM','END:VEVENT')});
+  L.push('END:VCALENDAR');download('MSME_reminders.ics',L.join('\r\n'),'text/calendar')},
+ notifyAllow(){if(!('Notification' in window))return toast('This browser cannot show alerts',1);Notification.requestPermission().then(p=>toast(p==='granted'?'Alerts allowed':'Alerts not allowed',p!=='granted'))},
+ bakShare(){const txt=JSON.stringify(S),name='MSMEBooks_backup_'+today()+'.json';let f=null;try{f=new File([txt],name,{type:'application/json'})}catch(e){}
+  if(f&&navigator.canShare&&navigator.canShare({files:[f]}))navigator.share({files:[f],title:'MSME Books backup'}).then(()=>{markBackup();audit('Backup shared');save();toast('Backup shared');rerender()}).catch(()=>{});
+  else{download(name,txt);markBackup();audit('Backup downloaded');save();toast('Backup downloaded — upload it to Google Drive from your Files app');rerender()}},
+ installApp(){const p=window.__bip;if(!p)return;p.prompt();p.userChoice.finally(()=>{window.__bip=null;rerender()})}
+});
+(function(){const ob=ACT.backup;ACT.backup=function(){ob.apply(this,arguments);markBackup()}})();
+function notifyDue(){try{if(!('Notification' in window)||Notification.permission!=='granted')return;const t0=today();if(localStorage.getItem('msmebooks_notified')===t0)return;
+ const it=dueList(2).filter(x=>x.overdue||daysBetween(t0,x.date)<=1);if(!it.length)return;localStorage.setItem('msmebooks_notified',t0);
+ new Notification('MSME Books — due soon',{body:it.slice(0,3).map(x=>x.title).join('; ')})}catch(e){}}
+setTimeout(notifyDue,2000);
+/* ---- installable app (PWA) ---- */
+(function(){try{if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(function(){})}catch(e){}
+window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__bip=e;try{if(window.pwaRefresh)window.pwaRefresh()}catch(x){}});
+window.addEventListener('appinstalled',function(){window.__bip=null})})();
+
+window.pwaRefresh=function(){if(tab==='tools'&&T13.sub==='bak')rerender()};
+
 /* ===== Shared language layer: English / हिन्दी / ਪੰਜਾਬੀ ===== */
 (function(){
 const LANGS=[['en','English'],['hi','हिन्दी'],['pa','ਪੰਜਾਬੀ']];
@@ -1157,6 +1348,25 @@ I18N.add({
 'Enter sale value and date on an asset first':['पहले किसी संपत्ति पर बिक्री मूल्य और तिथि लिखें','ਪਹਿਲਾਂ ਕਿਸੇ ਸੰਪਤੀ ’ਤੇ ਵਿਕਰੀ ਮੁੱਲ ਅਤੇ ਤਾਰੀਖ਼ ਲਿਖੋ']
 });
 
+/* ===== v1.3 additions: Hindi / Punjabi labels ===== */
+I18N.add({
+'Deposit TDS deducted in the previous month':['पिछले माह काटा गया टीडीएस जमा करें','ਪਿਛਲੇ ਮਹੀਨੇ ਕੱਟਿਆ ਟੀਡੀਐੱਸ ਜਮ੍ਹਾਂ ਕਰੋ'],'GSTR-1 — outward supplies (monthly filers)':['जीएसटीआर-1 — बिक्री विवरण (मासिक फ़ाइलर)','ਜੀਐੱਸਟੀਆਰ-1 — ਵਿਕਰੀ ਵੇਰਵਾ (ਮਾਸਿਕ ਫ਼ਾਈਲਰ)'],'PF / ESI contribution (if registered)':['पीएफ़ / ईएसआई अंशदान (यदि पंजीकृत)','ਪੀਐੱਫ਼ / ਈਐੱਸਆਈ ਯੋਗਦਾਨ (ਜੇ ਰਜਿਸਟਰਡ)'],'GSTR-3B — summary return and tax payment':['जीएसटीआर-3बी — सारांश रिटर्न और कर भुगतान','ਜੀਐੱਸਟੀਆਰ-3ਬੀ — ਸਾਰ ਰਿਟਰਨ ਤੇ ਟੈਕਸ ਭੁਗਤਾਨ'],
+'TDS return — quarter 1':['टीडीएस रिटर्न — तिमाही 1','ਟੀਡੀਐੱਸ ਰਿਟਰਨ — ਤਿਮਾਹੀ 1'],'TDS return — quarter 2':['टीडीएस रिटर्न — तिमाही 2','ਟੀਡੀਐੱਸ ਰਿਟਰਨ — ਤਿਮਾਹੀ 2'],'TDS return — quarter 3':['टीडीएस रिटर्न — तिमाही 3','ਟੀਡੀਐੱਸ ਰਿਟਰਨ — ਤਿਮਾਹੀ 3'],'TDS return — quarter 4':['टीडीएस रिटर्न — तिमाही 4','ਟੀਡੀਐੱਸ ਰਿਟਰਨ — ਤਿਮਾਹੀ 4'],
+'Advance tax — 15%':['अग्रिम कर — 15%','ਅਗਾਊਂ ਟੈਕਸ — 15%'],'Advance tax — 45% (cumulative)':['अग्रिम कर — 45% (संचयी)','ਅਗਾਊਂ ਟੈਕਸ — 45% (ਸੰਚਤ)'],'Advance tax — 75% (cumulative)':['अग्रिम कर — 75% (संचयी)','ਅਗਾਊਂ ਟੈਕਸ — 75% (ਸੰਚਤ)'],'Advance tax — 100%':['अग्रिम कर — 100%','ਅਗਾਊਂ ਟੈਕਸ — 100%'],
+'Income-tax return (non-audit cases)':['आयकर रिटर्न (बिना ऑडिट)','ਆਮਦਨ ਕਰ ਰਿਟਰਨ (ਬਿਨਾਂ ਆਡਿਟ)'],'Income-tax return (tax-audit cases)':['आयकर रिटर्न (कर-ऑडिट वाले)','ਆਮਦਨ ਕਰ ਰਿਟਰਨ (ਟੈਕਸ-ਆਡਿਟ ਵਾਲੇ)'],'GSTR-9 annual return':['जीएसटीआर-9 वार्षिक रिटर्न','ਜੀਐੱਸਟੀਆਰ-9 ਸਾਲਾਨਾ ਰਿਟਰਨ'],'Due soon:':['जल्द देय:','ਜਲਦੀ ਦੇਣਯੋਗ:'],'OVERDUE':['अतिदेय','ਬਕਾਇਆ ਮਿਆਦ ਪਾਰ'],'overdue':['अतिदेय','ਮਿਆਦ ਪਾਰ'],
+'Smart Tools':['स्मार्ट टूल्स','ਸਮਾਰਟ ਟੂਲ'],'🎤 Quick entry':['🎤 त्वरित प्रविष्टि','🎤 ਤੁਰੰਤ ਐਂਟਰੀ'],'📷 Bills':['📷 बिल','📷 ਬਿੱਲ'],'⏰ Reminders':['⏰ अनुस्मारक','⏰ ਯਾਦ-ਪੱਤਰ'],'💾 Backup & install':['💾 बैकअप और इंस्टॉल','💾 ਬੈਕਅੱਪ ਤੇ ਇੰਸਟਾਲ'],
+'🎤 Quick entry — speak or type':['🎤 त्वरित प्रविष्टि — बोलें या लिखें','🎤 ਤੁਰੰਤ ਐਂਟਰੀ — ਬੋਲੋ ਜਾਂ ਲਿਖੋ'],'🎤 Speak':['🎤 बोलें','🎤 ਬੋਲੋ'],'Understand':['समझें','ਸਮਝੋ'],'What I understood':['मैंने जो समझा','ਮੈਂ ਜੋ ਸਮਝਿਆ'],'Voucher type':['वाउचर प्रकार','ਵਾਊਚਰ ਕਿਸਮ'],
+'Party / ledger':['पक्ष / खाता','ਧਿਰ / ਖਾਤਾ'],'Cash / bank':['नकद / बैंक','ਨਕਦ / ਬੈਂਕ'],'Narration':['विवरण','ਵੇਰਵਾ'],'➜ Fill voucher form':['➜ वाउचर फ़ॉर्म भरें','➜ ਵਾਊਚਰ ਫਾਰਮ ਭਰੋ'],
+'📷 Bill capture':['📷 बिल कैप्चर','📷 ਬਿੱਲ ਕੈਪਚਰ'],'📷 Take photo':['📷 फ़ोटो लें','📷 ਫ਼ੋਟੋ ਖਿੱਚੋ'],'Choose photo / PDF':['फ़ोटो / पीडीएफ़ चुनें','ਫ਼ੋਟੋ / ਪੀਡੀਐੱਫ਼ ਚੁਣੋ'],'Export bills':['बिल निर्यात करें','ਬਿੱਲ ਐਕਸਪੋਰਟ ਕਰੋ'],'Import bills':['बिल आयात करें','ਬਿੱਲ ਇੰਪੋਰਟ ਕਰੋ'],
+'Bill date':['बिल तिथि','ਬਿੱਲ ਮਿਤੀ'],'Bill no.':['बिल नं.','ਬਿੱਲ ਨੰ.'],'Supplier GSTIN':['आपूर्तिकर्ता जीएसटीआईएन','ਸਪਲਾਇਰ ਜੀਐੱਸਟੀਆਈਐੱਨ'],'Supplier (ledger)':['आपूर्तिकर्ता (खाता)','ਸਪਲਾਇਰ (ਖਾਤਾ)'],'Bill total ₹ (incl. GST)':['बिल कुल ₹ (जीएसटी सहित)','ਬਿੱਲ ਕੁੱਲ ₹ (ਜੀਐੱਸਟੀ ਸਮੇਤ)'],'GST % on bill':['बिल पर जीएसटी %','ਬਿੱਲ ਤੇ ਜੀਐੱਸਟੀ %'],
+'🔍 Read text from photo':['🔍 फ़ोटो से पाठ पढ़ें','🔍 ਫ਼ੋਟੋ ਤੋਂ ਪਾਠ ਪੜ੍ਹੋ'],'➜ Make voucher':['➜ वाउचर बनाएँ','➜ ਵਾਊਚਰ ਬਣਾਓ'],'No bills yet.':['अभी कोई बिल नहीं।','ਹਾਲੇ ਕੋਈ ਬਿੱਲ ਨਹੀਂ।'],
+'⏰ Due dates — next 60 days':['⏰ देय तिथियाँ — अगले 60 दिन','⏰ ਦੇਣ ਮਿਤੀਆਂ — ਅਗਲੇ 60 ਦਿਨ'],'Add all to phone calendar (.ics)':['सभी फ़ोन कैलेंडर में जोड़ें (.ics)','ਸਭ ਫ਼ੋਨ ਕੈਲੰਡਰ ਵਿੱਚ ਜੋੜੋ (.ics)'],'Allow alerts on this phone':['इस फ़ोन पर अलर्ट की अनुमति दें','ਇਸ ਫ਼ੋਨ ਤੇ ਅਲਰਟ ਦੀ ਇਜਾਜ਼ਤ ਦਿਓ'],
+'Add your own reminder':['अपना अनुस्मारक जोड़ें','ਆਪਣਾ ਯਾਦ-ਪੱਤਰ ਜੋੜੋ'],'Add reminder':['अनुस्मारक जोड़ें','ਯਾਦ-ਪੱਤਰ ਜੋੜੋ'],'Repeat':['दोहराएँ','ਦੁਹਰਾਓ'],'Once':['एक बार','ਇੱਕ ਵਾਰ'],'Every month':['हर माह','ਹਰ ਮਹੀਨਾ'],'Every year':['हर वर्ष','ਹਰ ਸਾਲ'],
+'📲 Customer payment follow-up (over 30 days)':['📲 ग्राहक भुगतान वसूली (30 दिन से अधिक)','📲 ਗਾਹਕ ਭੁਗਤਾਨ ਵਸੂਲੀ (30 ਦਿਨਾਂ ਤੋਂ ਵੱਧ)'],'Oldest (days)':['सबसे पुराना (दिन)','ਸਭ ਤੋਂ ਪੁਰਾਣਾ (ਦਿਨ)'],'Mobile':['मोबाइल','ਮੋਬਾਈਲ'],'Outstanding ₹':['बकाया ₹','ਬਕਾਇਆ ₹'],
+'💾 Backup & share':['💾 बैकअप और साझा','💾 ਬੈਕਅੱਪ ਤੇ ਸਾਂਝਾ'],'Back up now — share to Google Drive / WhatsApp / email':['अभी बैकअप लें — गूगल ड्राइव / व्हाट्सऐप / ईमेल पर भेजें','ਹੁਣੇ ਬੈਕਅੱਪ ਲਓ — ਗੂਗਲ ਡਰਾਈਵ / ਵਟਸਐਪ / ਈਮੇਲ ਤੇ ਭੇਜੋ'],'Restore from backup file':['बैकअप फ़ाइल से बहाल करें','ਬੈਕਅੱਪ ਫ਼ਾਈਲ ਤੋਂ ਬਹਾਲ ਕਰੋ'],
+'📲 Install as an app':['📲 ऐप के रूप में इंस्टॉल करें','📲 ਐਪ ਵਜੋਂ ਇੰਸਟਾਲ ਕਰੋ'],'📲 Install on home screen':['📲 होम स्क्रीन पर इंस्टॉल करें','📲 ਹੋਮ ਸਕ੍ਰੀਨ ਤੇ ਇੰਸਟਾਲ ਕਰੋ'],'Back up now':['अभी बैकअप लें','ਹੁਣੇ ਬੈਕਅੱਪ ਲਓ'],'Open reminders':['अनुस्मारक खोलें','ਯਾਦ-ਪੱਤਰ ਖੋਲ੍ਹੋ']
+});
+
 /* ===== MSME Books: Hindi & Punjabi help packs (guide, tour, suggestions, Ask-Help knowledge) ===== */
 (function(){
 const P={};
@@ -1301,7 +1511,7 @@ I18N.PACK=P;
 window.HELP_CFG={
  key:'msmebooks',name:'MSME Books & Bank Pack',version:APP_VERSION,date:APP_DATE,versionUrl:'msme-books-version.json',
  byline:'Developed by Anil Sharma, Former General Manager, Central Bank of India.',email:'anilrajhor@gmail.com',
- changelog:[{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ changelog:[{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
  getTab:()=>tab,goTab:t=>{tab=t;render()},
  guide:{
  dash:{title:'Dashboard — your business at a glance',intro:'This is the home screen. It shows the main figures from your books. <b>Demo data is loaded</b> so you can explore safely; erase it when you are ready to enter your own business.',
@@ -1390,6 +1600,14 @@ function merge(tgt,d){
  const last=tgt.tour.length-1;tgt.tour.splice(last,0,...d.tour);
  tgt.suggest=d.suggest.concat(tgt.suggest).slice(0,8);
 }
+if(window.HELP_CFG)merge(window.HELP_CFG,D.en);
+if(window.I18N&&I18N.PACK){['hi','pa'].forEach(l=>{if(I18N.PACK[l])merge(I18N.PACK[l],D[l])})}
+})();
+
+/* ===== v1.3 help additions ===== */
+(function(){
+const D={"en": {"guide": {"tools": {"title": "Smart Tools — speak, scan, remind, back up", "intro": "Four helpers in one tab: fill vouchers by voice, keep photos of bills, never miss a due date, and back up your books to your own Google Drive.", "fields": [["Quick entry", "Speak or type one transaction such as \"Sold 50,000 to Northern Agro\". The app fills the voucher form; you check it and press Post.", "Paid wages 15000"], ["Bills", "Take a photo of a bill. Type or read the date, number and total, choose the supplier and tap Make voucher. Reading text from the photo needs internet once.", ""], ["Reminders", "GST, TDS, advance tax and return dates plus your own loan EMI and insurance dates. Overdue customers get a ready WhatsApp message in your language.", ""], ["Backup & install", "One tap shares your backup to Google Drive, WhatsApp or email. You can also install the app on your home screen.", ""]], "tips": ["Back up every week — the dashboard reminds you.", "Standard due dates may be extended by the government; confirm with your CA."]}}, "kb": [{"t": "Voice entry", "k": ["voice", "speak", "quick entry", "say", "microphone", "mic"], "a": "Smart Tools → <b>Quick entry</b>. Tap Speak (or use your keyboard microphone), say for example \"Sold 50,000 to Northern Agro\", then tap Understand. Check the type, party and amount and tap Fill voucher form, then Post."}, {"t": "Bill photos", "k": ["bill", "photo", "scan", "ocr", "invoice photo", "camera"], "a": "Smart Tools → <b>Bills</b>. Take a photo, fill the date, number and total (reading the text needs internet once), pick the supplier and tap Make voucher."}, {"t": "Reminders and follow-ups", "k": ["reminder", "due date", "alert", "whatsapp", "follow up", "overdue customer", "emi", "insurance"], "a": "Smart Tools → <b>Reminders</b> lists GST, TDS, advance tax and your own EMI / insurance dates. Customers owing for over 30 days get a ready WhatsApp message in your chosen language."}, {"t": "Backup to Google Drive", "k": ["drive", "google drive", "backup", "share backup", "restore"], "a": "Smart Tools → <b>Backup & install</b> → Back up now. Choose Drive in the share sheet. To restore, use Restore from backup file."}, {"t": "Install the app", "k": ["install", "home screen", "pwa", "offline app"], "a": "Open the app from its web address, then use Smart Tools → Backup & install → Install (Android), or Safari Share → Add to Home Screen (iPhone)."}]}, "hi": {"guide": {"tools": {"title": "स्मार्ट टूल्स — बोलें, स्कैन करें, याद दिलाएँ, बैकअप लें", "intro": "एक टैब में चार सहायक: आवाज़ से वाउचर भरें, बिलों की फ़ोटो रखें, कोई देय तिथि न चूकें, और बही का बैकअप अपने गूगल ड्राइव में रखें।", "fields": [["त्वरित प्रविष्टि", "एक लेनदेन बोलें या लिखें, जैसे \"नॉर्दर्न एग्रो को 50,000 का माल बेचा\"। ऐप वाउचर फ़ॉर्म भर देता है; आप जाँचकर पोस्ट दबाएँ।", "वेतन 15000 दिया"], ["बिल", "बिल की फ़ोटो लें। तिथि, नंबर और कुल राशि लिखें या पढ़ने दें, आपूर्तिकर्ता चुनें और वाउचर बनाएँ दबाएँ। फ़ोटो से पाठ पढ़ने के लिए पहली बार इंटरनेट चाहिए।", ""], ["अनुस्मारक", "जीएसटी, टीडीएस, अग्रिम कर और रिटर्न की तिथियाँ तथा आपकी अपनी ऋण किस्त और बीमा तिथियाँ। बकाया ग्राहकों के लिए आपकी भाषा में व्हाट्सऐप संदेश तैयार मिलता है।", ""], ["बैकअप और इंस्टॉल", "एक टैप में बैकअप गूगल ड्राइव, व्हाट्सऐप या ईमेल पर भेजें। ऐप को होम स्क्रीन पर भी इंस्टॉल कर सकते हैं।", ""]], "tips": ["हर सप्ताह बैकअप लें — डैशबोर्ड याद दिलाता है।", "सामान्य देय तिथियाँ सरकार बढ़ा सकती है; अपने सीए से पुष्टि करें।"]}}, "kb": [{"t": "आवाज़ से प्रविष्टि", "k": ["आवाज़", "बोलकर", "त्वरित प्रविष्टि", "माइक", "voice"], "a": "स्मार्ट टूल्स → <b>त्वरित प्रविष्टि</b>। बोलें दबाएँ (या कीबोर्ड का माइक), कहें \"नॉर्दर्न एग्रो को 50,000 का माल बेचा\", फिर समझें दबाएँ। प्रकार, पक्ष और राशि जाँचकर वाउचर फ़ॉर्म भरें दबाएँ, फिर पोस्ट।"}, {"t": "बिल की फ़ोटो", "k": ["बिल", "फ़ोटो", "स्कैन", "कैमरा", "bill"], "a": "स्मार्ट टूल्स → <b>बिल</b>। फ़ोटो लें, तिथि, नंबर और कुल राशि भरें (पाठ पढ़ने के लिए पहली बार इंटरनेट), आपूर्तिकर्ता चुनें और वाउचर बनाएँ।"}, {"t": "अनुस्मारक और वसूली", "k": ["अनुस्मारक", "देय तिथि", "व्हाट्सऐप", "बकाया", "किस्त", "बीमा", "reminder"], "a": "स्मार्ट टूल्स → <b>अनुस्मारक</b> में जीएसटी, टीडीएस, अग्रिम कर तथा आपकी किस्त / बीमा तिथियाँ हैं। 30 दिन से अधिक बकाया ग्राहकों के लिए चुनी भाषा में व्हाट्सऐप संदेश तैयार मिलता है।"}, {"t": "गूगल ड्राइव में बैकअप", "k": ["ड्राइव", "बैकअप", "बैक अप", "backup"], "a": "स्मार्ट टूल्स → <b>बैकअप और इंस्टॉल</b> → अभी बैकअप लें। शेयर शीट में ड्राइव चुनें। वापस लाने के लिए बैकअप फ़ाइल से बहाल करें।"}, {"t": "ऐप इंस्टॉल करें", "k": ["इंस्टॉल", "होम स्क्रीन", "install"], "a": "ऐप को उसके वेब पते से खोलें, फिर स्मार्ट टूल्स → बैकअप और इंस्टॉल → इंस्टॉल (एंड्रॉइड), या सफ़ारी शेयर → होम स्क्रीन पर जोड़ें (आईफ़ोन)।"}]}, "pa": {"guide": {"tools": {"title": "ਸਮਾਰਟ ਟੂਲ — ਬੋਲੋ, ਸਕੈਨ ਕਰੋ, ਯਾਦ ਕਰਾਓ, ਬੈਕਅੱਪ ਲਓ", "intro": "ਇੱਕ ਟੈਬ ਵਿੱਚ ਚਾਰ ਸਹਾਇਕ: ਆਵਾਜ਼ ਨਾਲ ਵਾਊਚਰ ਭਰੋ, ਬਿੱਲਾਂ ਦੀਆਂ ਫ਼ੋਟੋਆਂ ਰੱਖੋ, ਕੋਈ ਦੇਣ-ਮਿਤੀ ਨਾ ਖੁੰਝਾਓ, ਅਤੇ ਖਾਤਿਆਂ ਦਾ ਬੈਕਅੱਪ ਆਪਣੇ ਗੂਗਲ ਡਰਾਈਵ ਵਿੱਚ ਰੱਖੋ।", "fields": [["ਤੁਰੰਤ ਐਂਟਰੀ", "ਇੱਕ ਲੈਣ-ਦੇਣ ਬੋਲੋ ਜਾਂ ਲਿਖੋ, ਜਿਵੇਂ \"ਨਾਰਦਰਨ ਐਗਰੋ ਨੂੰ 50,000 ਦਾ ਮਾਲ ਵੇਚਿਆ\"। ਐਪ ਵਾਊਚਰ ਫਾਰਮ ਭਰ ਦਿੰਦੀ ਹੈ; ਤੁਸੀਂ ਜਾਂਚ ਕੇ ਪੋਸਟ ਦਬਾਓ।", "ਤਨਖਾਹ 15000 ਦਿੱਤੀ"], ["ਬਿੱਲ", "ਬਿੱਲ ਦੀ ਫ਼ੋਟੋ ਖਿੱਚੋ। ਮਿਤੀ, ਨੰਬਰ ਅਤੇ ਕੁੱਲ ਰਕਮ ਲਿਖੋ ਜਾਂ ਪੜ੍ਹਨ ਦਿਓ, ਸਪਲਾਇਰ ਚੁਣੋ ਅਤੇ ਵਾਊਚਰ ਬਣਾਓ ਦਬਾਓ। ਫ਼ੋਟੋ ਤੋਂ ਪਾਠ ਪੜ੍ਹਨ ਲਈ ਪਹਿਲੀ ਵਾਰ ਇੰਟਰਨੈੱਟ ਚਾਹੀਦਾ ਹੈ।", ""], ["ਯਾਦ-ਪੱਤਰ", "ਜੀਐੱਸਟੀ, ਟੀਡੀਐੱਸ, ਅਗਾਊਂ ਟੈਕਸ ਅਤੇ ਰਿਟਰਨ ਦੀਆਂ ਮਿਤੀਆਂ ਅਤੇ ਤੁਹਾਡੀਆਂ ਆਪਣੀਆਂ ਕਰਜ਼ਾ ਕਿਸ਼ਤ ਤੇ ਬੀਮਾ ਮਿਤੀਆਂ। ਬਕਾਇਆ ਗਾਹਕਾਂ ਲਈ ਤੁਹਾਡੀ ਭਾਸ਼ਾ ਵਿੱਚ ਵਟਸਐਪ ਸੁਨੇਹਾ ਤਿਆਰ ਮਿਲਦਾ ਹੈ।", ""], ["ਬੈਕਅੱਪ ਤੇ ਇੰਸਟਾਲ", "ਇੱਕ ਟੈਪ ਨਾਲ ਬੈਕਅੱਪ ਗੂਗਲ ਡਰਾਈਵ, ਵਟਸਐਪ ਜਾਂ ਈਮੇਲ ਤੇ ਭੇਜੋ। ਐਪ ਨੂੰ ਹੋਮ ਸਕ੍ਰੀਨ ਤੇ ਵੀ ਇੰਸਟਾਲ ਕਰ ਸਕਦੇ ਹੋ।", ""]], "tips": ["ਹਰ ਹਫ਼ਤੇ ਬੈਕਅੱਪ ਲਓ — ਡੈਸ਼ਬੋਰਡ ਯਾਦ ਕਰਾਉਂਦਾ ਹੈ।", "ਆਮ ਦੇਣ-ਮਿਤੀਆਂ ਸਰਕਾਰ ਵਧਾ ਸਕਦੀ ਹੈ; ਆਪਣੇ ਸੀਏ ਤੋਂ ਪੁਸ਼ਟੀ ਕਰੋ।"]}}, "kb": [{"t": "ਆਵਾਜ਼ ਨਾਲ ਐਂਟਰੀ", "k": ["ਆਵਾਜ਼", "ਬੋਲ ਕੇ", "ਤੁਰੰਤ ਐਂਟਰੀ", "ਮਾਈਕ", "voice"], "a": "ਸਮਾਰਟ ਟੂਲ → <b>ਤੁਰੰਤ ਐਂਟਰੀ</b>। ਬੋਲੋ ਦਬਾਓ (ਜਾਂ ਕੀਬੋਰਡ ਦਾ ਮਾਈਕ), ਕਹੋ \"ਨਾਰਦਰਨ ਐਗਰੋ ਨੂੰ 50,000 ਦਾ ਮਾਲ ਵੇਚਿਆ\", ਫਿਰ ਸਮਝੋ ਦਬਾਓ। ਕਿਸਮ, ਧਿਰ ਤੇ ਰਕਮ ਜਾਂਚ ਕੇ ਵਾਊਚਰ ਫਾਰਮ ਭਰੋ ਦਬਾਓ, ਫਿਰ ਪੋਸਟ।"}, {"t": "ਬਿੱਲ ਦੀ ਫ਼ੋਟੋ", "k": ["ਬਿੱਲ", "ਫ਼ੋਟੋ", "ਸਕੈਨ", "ਕੈਮਰਾ", "bill"], "a": "ਸਮਾਰਟ ਟੂਲ → <b>ਬਿੱਲ</b>। ਫ਼ੋਟੋ ਖਿੱਚੋ, ਮਿਤੀ, ਨੰਬਰ ਤੇ ਕੁੱਲ ਰਕਮ ਭਰੋ (ਪਾਠ ਪੜ੍ਹਨ ਲਈ ਪਹਿਲੀ ਵਾਰ ਇੰਟਰਨੈੱਟ), ਸਪਲਾਇਰ ਚੁਣੋ ਅਤੇ ਵਾਊਚਰ ਬਣਾਓ।"}, {"t": "ਯਾਦ-ਪੱਤਰ ਅਤੇ ਵਸੂਲੀ", "k": ["ਯਾਦ-ਪੱਤਰ", "ਦੇਣ ਮਿਤੀ", "ਵਟਸਐਪ", "ਬਕਾਇਆ", "ਕਿਸ਼ਤ", "ਬੀਮਾ", "reminder"], "a": "ਸਮਾਰਟ ਟੂਲ → <b>ਯਾਦ-ਪੱਤਰ</b> ਵਿੱਚ ਜੀਐੱਸਟੀ, ਟੀਡੀਐੱਸ, ਅਗਾਊਂ ਟੈਕਸ ਅਤੇ ਤੁਹਾਡੀਆਂ ਕਿਸ਼ਤ / ਬੀਮਾ ਮਿਤੀਆਂ ਹਨ। 30 ਦਿਨਾਂ ਤੋਂ ਵੱਧ ਬਕਾਇਆ ਗਾਹਕਾਂ ਲਈ ਚੁਣੀ ਭਾਸ਼ਾ ਵਿੱਚ ਵਟਸਐਪ ਸੁਨੇਹਾ ਤਿਆਰ ਮਿਲਦਾ ਹੈ।"}, {"t": "ਗੂਗਲ ਡਰਾਈਵ ਵਿੱਚ ਬੈਕਅੱਪ", "k": ["ਡਰਾਈਵ", "ਬੈਕਅੱਪ", "backup"], "a": "ਸਮਾਰਟ ਟੂਲ → <b>ਬੈਕਅੱਪ ਤੇ ਇੰਸਟਾਲ</b> → ਹੁਣੇ ਬੈਕਅੱਪ ਲਓ। ਸ਼ੇਅਰ ਸ਼ੀਟ ਵਿੱਚ ਡਰਾਈਵ ਚੁਣੋ। ਵਾਪਸ ਲਿਆਉਣ ਲਈ ਬੈਕਅੱਪ ਫ਼ਾਈਲ ਤੋਂ ਬਹਾਲ ਕਰੋ।"}, {"t": "ਐਪ ਇੰਸਟਾਲ ਕਰੋ", "k": ["ਇੰਸਟਾਲ", "ਹੋਮ ਸਕ੍ਰੀਨ", "install"], "a": "ਐਪ ਨੂੰ ਇਸਦੇ ਵੈੱਬ ਪਤੇ ਤੋਂ ਖੋਲ੍ਹੋ, ਫਿਰ ਸਮਾਰਟ ਟੂਲ → ਬੈਕਅੱਪ ਤੇ ਇੰਸਟਾਲ → ਇੰਸਟਾਲ (ਐਂਡਰਾਇਡ), ਜਾਂ ਸਫ਼ਾਰੀ ਸ਼ੇਅਰ → ਹੋਮ ਸਕ੍ਰੀਨ ਤੇ ਜੋੜੋ (ਆਈਫ਼ੋਨ)।"}]}};
+function merge(tgt,d){tgt.guide.tools=d.guide.tools;tgt.kb=d.kb.concat(tgt.kb)}
 if(window.HELP_CFG)merge(window.HELP_CFG,D.en);
 if(window.I18N&&I18N.PACK){['hi','pa'].forEach(l=>{if(I18N.PACK[l])merge(I18N.PACK[l],D[l])})}
 })();
