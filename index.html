@@ -66,7 +66,7 @@ main{margin-left:244px}footer{margin-left:244px}
 <footer><b>Developed by Anil Sharma, Former General Manager, Central Bank of India.</b> · anilrajhor@gmail.com<br>Version <span id="verFoot"></span> · Offline app · data stays in this browser · take regular backups (Setup tab)</footer>
 <script>
 "use strict";
-const APP_VERSION='1.12.0',APP_DATE='2026-12-09';
+const APP_VERSION='1.13.0',APP_DATE='2026-12-09';
 /* ============ DATA MODEL ============ */
 const GROUPS={
  CAP:['Capital & Reserves','L'],USL:['Unsecured Loans (promoters / relatives)','L'],TL:['Term Loans','L'],CC:['Working Capital Loans (CC/OD)','L'],
@@ -1832,6 +1832,82 @@ Object.assign(ACT,{
 });
 })();
 
+/* ===== v1.13.0 MSME: books health check, instant difference alert after posting, one-tap fixes ===== */
+(function(){
+const SUSP='SUSP',SN='Suspense (difference to be investigated)';
+function susp(){let l=S.ledgers.find(x=>x.code===SUSP);if(!l){l={code:SUSP,name:SN,group:'OCL',sub:'',od:0,oc:0};S.ledgers.push(l)}return l}
+const dd=d=>{const p=String(d).split('-');return p.length===3?p[2]+'-'+p[1]+'-'+p[0]:d};
+function HC(){
+ const I=[],b=books(),cfg=S.cfg,codes=new Set(S.ledgers.map(l=>l.code));['STK-RM','STK-WIP','STK-FG'].forEach(c=>codes.add(c));
+ const add=(sev,id,title,detail,fix,fl,go)=>I.push({sev,id,title,detail,fix,fl,go});
+ if(Math.abs(b.openDiff)>0.5)add('bad','open','Opening balances do not match','Total debit ₹ '+fmt(b.openDr)+' and credit ₹ '+fmt(b.openCr)+' differ by ₹ '+fmt(Math.abs(b.openDiff))+'. Posting is blocked until this is fixed.','fixOpen','Move the difference to the Suspense ledger','ledgers');
+ const unb=[],miss=[],odd=[],outFy=[];
+ S.vouchers.forEach(v=>{const ls=v.lines||[];const dr=ls.reduce((a,l)=>a+(+l.dr||0),0),cr=ls.reduce((a,l)=>a+(+l.cr||0),0);
+  if(Math.abs(dr-cr)>0.005)unb.push(v);
+  if(ls.some(l=>!codes.has(l.code)))miss.push(v);
+  if(ls.some(l=>(+l.dr||0)<0||(+l.cr||0)<0||((+l.dr||0)>0&&(+l.cr||0)>0))||dr<=0)odd.push(v);
+  if(v.date<cfg.fyStart||v.date>cfg.fyEnd)outFy.push(v)});
+ if(unb.length)add('bad','unb',unb.length+' voucher(s) with debit not equal to credit','e.g. '+unb.slice(0,3).map(v=>v.no+' (Dr '+fmt(v.lines.reduce((a,l)=>a+(+l.dr||0),0))+' / Cr '+fmt(v.lines.reduce((a,l)=>a+(+l.cr||0),0))+')').join(', '),'fixUnb','Add the balancing line to the Suspense ledger','vouch');
+ if(miss.length)add('bad','miss',miss.length+' voucher(s) use a ledger that no longer exists','e.g. '+miss.slice(0,3).map(v=>v.no).join(', '),'fixMiss','Move those lines to the Suspense ledger','vouch');
+ if(odd.length)add('amb','odd',odd.length+' voucher(s) with a zero, negative or two-sided line','e.g. '+odd.slice(0,3).map(v=>v.no).join(', ')+'. Open the voucher list and correct or cancel them.',null,null,'vouch');
+ if(outFy.length)add('amb','fy',outFy.length+' voucher(s) dated outside the financial year','e.g. '+outFy.slice(0,3).map(v=>v.no+' ('+dd(v.date)+')').join(', '),null,null,'vouch');
+ const seen={},dup=[];S.vouchers.forEach(v=>{const k=v.type+'|'+v.no;if(seen[k])dup.push(v);else seen[k]=1});
+ if(dup.length)add('bad','dup',dup.length+' duplicate voucher number(s)','e.g. '+dup.slice(0,3).map(v=>v.no).join(', '),'fixDup','Give the duplicates new numbers','vouch');
+ const vid=new Set(S.vouchers.map(v=>v.id)),skus=new Set(S.items.map(i=>i.sku)),pend=new Set(S.vouchers.filter(v=>v.status==='Pending').map(v=>v.no));
+ const orph=S.moves.filter(m=>m.type!=='prod'&&!vid.has(m.id)&&!(m.ref&&S.vouchers.some(v=>v.no===m.ref))),nosku=S.moves.filter(m=>m.type!=='prod'&&!skus.has(m.sku));
+ if(orph.length)add('amb','orph',orph.length+' stock movement(s) with no voucher behind them','These change stock but not the books, so stock and ledgers can drift apart.','fixOrph','Remove these stock movements','stock');
+ if(nosku.length)add('amb','nosku',nosku.length+' stock movement(s) for an item that no longer exists','Add the item back in Stock, or remove the movements.','fixNosku','Remove these stock movements','stock');
+ const sk=stockCalc(),neg=Object.keys(sk.st).filter(k=>sk.st[k].err&&sk.st[k].err.length);
+ if(neg.length)add('amb','neg','Negative stock on '+neg.length+' item(s)','e.g. '+neg.slice(0,4).join(', ')+'. A sale was recorded before the purchase or opening stock.',null,null,'stock');
+ const cashNeg=b.list.filter(l=>l.group==='CASH'&&l.net<-0.5);
+ if(cashNeg.length)add('amb','cash','Cash or bank ledger shows a credit balance','e.g. '+cashNeg.slice(0,3).map(l=>l.name+' ₹ '+fmt(-l.net)).join(', ')+'. Check missed receipts or wrong ledger.',null,null,'ledgers');
+ const wrongD=b.list.filter(l=>l.group==='DEBT'&&l.net<-0.5).length,wrongC=b.list.filter(l=>l.group==='CRED'&&l.net>0.5).length;
+ if(wrongD||wrongC)add('info','side','Customers or suppliers with advance balances',wrongD+' customer(s) paid in advance, '+wrongC+' supplier(s) paid in advance. This is normal if intended.',null,null,'ledgers');
+ const sl=S.ledgers.find(x=>x.code===SUSP);if(sl){const net=b.L[SUSP]?b.L[SUSP].net:0;if(Math.abs(net)>0.5)add('amb','susp','Suspense ledger carries ₹ '+fmt(Math.abs(net))+(net>0?' (debit)':' (credit)'),'This was created to make the books tally. Find the cause and clear it with a journal.',null,null,'ledgers')}
+ if(Math.abs(b.bsDiff)>0.5&&!I.some(x=>x.sev==='bad'))add('bad','bs','Balance sheet does not tally by ₹ '+fmt(b.bsDiff),'No unbalanced voucher or opening difference was found. A ledger may be in the wrong group.','fixBs','Move the difference to the Suspense ledger','ledgers');
+ const pn=S.vouchers.filter(v=>v.status==='Pending').length;if(pn)add('info','pend',pn+' voucher(s) await approval','Pending vouchers are not in the books until approved.',null,null,'vouch');
+ return {I,b}}
+const diffNow=()=>{const b=books();return {open:b.openDiff,bs:b.bsDiff,tb:r2(b.tbDr-b.tbCr)}};
+const FIX={
+ fixOpen(){const b=books(),d=b.openDiff,l=susp();if(d>0)l.oc=r2(num(l.oc)+d);else l.od=r2(num(l.od)-d);audit('Fix: opening difference '+fmt(d)+' moved to Suspense')},
+ fixUnb(){const l=susp();S.vouchers.forEach(v=>{const ls=v.lines||[],dr=r2(ls.reduce((a,x)=>a+(+x.dr||0),0)),cr=r2(ls.reduce((a,x)=>a+(+x.cr||0),0)),d=r2(dr-cr);if(Math.abs(d)>0.005){ls.push(d>0?{code:SUSP,dr:0,cr:d}:{code:SUSP,dr:-d,cr:0});v.lines=ls;audit('Fix: '+v.no+' balanced to Suspense by '+fmt(d))}})},
+ fixMiss(){const codes=new Set(S.ledgers.map(l=>l.code));['STK-RM','STK-WIP','STK-FG'].forEach(c=>codes.add(c));susp();S.vouchers.forEach(v=>(v.lines||[]).forEach(l=>{if(!codes.has(l.code)){audit('Fix: '+v.no+' ledger '+l.code+' moved to Suspense');l.code=SUSP}}))},
+ fixDup(){const seen={};S.vouchers.forEach(v=>{const k=v.type+'|'+v.no;if(seen[k]){const old=v.no,no=nextNo(v.type);S.moves.forEach(m=>{if(m.id===v.id&&m.ref===old)m.ref=no});v.no=no;audit('Fix: duplicate '+old+' renumbered '+no)}else seen[k]=1})},
+ fixOrph(){const n=S.moves.length;S.moves=S.moves.filter(m=>m.type==='prod'||S.vouchers.some(v=>v.id===m.id)||(m.ref&&S.vouchers.some(v=>v.no===m.ref)));audit('Fix: removed '+(n-S.moves.length)+' orphan stock movements')},
+ fixNosku(){const sk=new Set(S.items.map(i=>i.sku)),n=S.moves.length;S.moves=S.moves.filter(m=>m.type==='prod'||sk.has(m.sku));audit('Fix: removed '+(n-S.moves.length)+' movements of missing items')},
+ fixBs(){const b=books(),l=susp(),d=b.bsDiff;if(d>0)l.oc=r2(num(l.oc)+d);else l.od=r2(num(l.od)-d);audit('Fix: balance sheet difference '+fmt(d)+' moved to Suspense')}
+};
+function vHealth(){
+ const {I,b}=HC(),bad=I.filter(x=>x.sev==='bad').length,amb=I.filter(x=>x.sev==='amb').length;
+ const col={bad:'#b91c1c',amb:'#b45309',info:'#2563eb'};
+ return `<div class="card"><h2>Health check of your books</h2><p>Every entry is double entry, so total debit must always equal total credit. This screen checks that, and the stock records, and offers a one-tap fix for each problem it can safely mend.</p>
+ <div class="grid"><div class="kpi"><span>Trial balance difference</span><b class="${Math.abs(b.tbDr-b.tbCr)<=0.5?'ok':'bad'}">${fmt(r2(b.tbDr-b.tbCr))}</b></div><div class="kpi"><span>Balance sheet difference</span><b class="${Math.abs(b.bsDiff)<=0.5?'ok':'bad'}">${fmt(b.bsDiff)}</b></div><div class="kpi"><span>Problems</span><b class="${bad?'bad':amb?'':'ok'}">${bad+amb}</b></div></div>
+ ${I.length?'':'<div class="note ok">All checks passed: the books tally and the stock records agree with them.</div>'}
+ ${I.map(x=>`<div style="border-left:6px solid ${col[x.sev]};background:#fff;padding:9px 11px;margin:9px 0;border-radius:6px;box-shadow:0 0 0 1px #e5e9f2"><b>${x.sev==='bad'?'❌':x.sev==='amb'?'⚠':'ℹ'} ${esc(x.title)}</b><br><span style="font-size:13px">${esc(x.detail)}</span><br>${x.fix?`<button class="btn" data-act="hcFix" data-arg="${x.fix}" style="margin-top:6px">🔧 Fix: ${esc(x.fl)}</button>`:''}${x.go?`<button class="btn alt" data-tab="${x.go}" style="margin-top:6px">Go to the screen</button>`:''}</div>`).join('')}
+ <div style="margin-top:8px"><button class="btn" data-act="hcRun">Check again</button>${I.some(x=>x.fix)?'<button class="btn alt" data-act="hcAll">Fix everything that can be fixed</button>':''}</div>
+ <div class="note">A fix that uses the Suspense ledger makes the books tally but does not find the cause. Clear the Suspense balance with a proper journal once you know it.</div></div>`}
+const it=TABS.findIndex(t=>t[0]==='dp');TABS.splice(it,0,['health2','Health check of books']);VIEWS.health2=vHealth;
+Object.assign(ACT,{
+ hcFix(a){if(FIX[a]){FIX[a]();save();rerender();toast('Fixed. Books re-checked.')}},
+ hcAll(){const {I}=HC();let n=0;I.filter(x=>x.fix).forEach(x=>{FIX[x.fix]();n++});save();rerender();toast(n+' fix(es) applied')},
+ hcRun(){rerender();toast('Checked')},
+ hcGo(){tab='health2';render()}
+});
+/* ---- instant alert bar, shown on every screen whenever the books do not tally ---- */
+let lastBar='';
+function bar(){
+ let el=document.getElementById('hcBar');
+ let n=0,msg='';try{const {I}=HC();const bad=I.filter(x=>x.sev==='bad');n=bad.length;if(n){const d=diffNow();msg='❌ Books do not tally: '+bad[0].title+(n>1?' (+'+(n-1)+' more)':'')+(Math.abs(d.bs)>0.5?' · difference ₹ '+fmt(d.bs):'')}}catch(e){}
+ if(!n){if(el)el.remove();return}
+ if(!el){el=document.createElement('div');el.id='hcBar';el.className='noprint';el.style.cssText='position:sticky;top:0;z-index:60;background:#b91c1c;color:#fff;padding:9px 12px;font-size:14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap';const m=document.getElementById('main');m.parentNode.insertBefore(el,m)}
+ el.innerHTML='<span style="flex:1">'+esc(msg)+'</span><button class="btn" style="background:#fff;color:#b91c1c" data-act="hcGo">Fix now</button>'}
+const _r=render,_rr=rerender;
+render=function(){_r.apply(this,arguments);bar()};
+rerender=function(){_rr.apply(this,arguments);bar()};
+const _pv=ACT.postV;ACT.postV=function(){const before=S.vouchers.length;_pv.apply(this,arguments);if(S.vouchers.length>before){const d=diffNow();if(Math.abs(d.bs)>0.5||Math.abs(d.tb)>0.5)toast('Posted, but the books now differ by ₹ '+fmt(Math.abs(d.bs)||Math.abs(d.tb))+'. Press Fix now.',1)}};
+window.HC29={HC,FIX};
+})();
+
 /* ===== Shared language layer: English / हिन्दी / ਪੰਜਾਬੀ ===== */
 (function(){
 const LANGS=[['en','English'],['hi','हिन्दी'],['pa','ਪੰਜਾਬੀ']];
@@ -2318,7 +2394,7 @@ I18N.PACK=P;
 window.HELP_CFG={
  key:'msmebooks',name:'MSME Books & Bank Pack',version:APP_VERSION,date:APP_DATE,versionUrl:'msme-books-version.json',
  byline:'Developed by Anil Sharma, Former General Manager, Central Bank of India.',email:'anilrajhor@gmail.com',
- changelog:[{v:'1.12.0',d:APP_DATE,n:'Bank-wise statement formats, monthly statement history with alerts, send Bank Pack by email or WhatsApp, loan documents checklist.'},{v:'1.11.0',d:APP_DATE,n:'Stock & book-debt statement in the bank format, sent to the bank by email, WhatsApp or the phone share menu with the Excel file.'},{v:'1.10.0',d:APP_DATE,n:'Send-reminders queue, budget vs actual, multiple businesses, bill photos, backup sharing.'},{v:'1.9.0',d:APP_DATE,n:'Cash-flow forecast, invoice with UPI QR and WhatsApp share, health score, loan-readiness report, voice or typed entry.'},{v:'1.8.3',d:APP_DATE,n:'Pop-up window announces a new version with Update now and Later buttons.'},{v:'1.8.2',d:APP_DATE,n:'Left sidebar with full section names (slide-out menu on phones) and a Help & Guide screen.'},{v:'1.8.1',d:APP_DATE,n:'Production entries can carry an optional work order or batch number.'},{v:'1.8.0',d:APP_DATE,n:'Every main input now has a speaker button: it shows what to write and reads it aloud in English, Hindi or Punjabi.'},{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ changelog:[{v:'1.13.0',d:APP_DATE,n:'Health check of books: a red bar appears the moment debit and credit differ, with one-tap fixes. Checks duplicates, missing ledgers and stock records.'},{v:'1.12.0',d:APP_DATE,n:'Bank-wise statement formats, monthly statement history with alerts, send Bank Pack by email or WhatsApp, loan documents checklist.'},{v:'1.11.0',d:APP_DATE,n:'Stock & book-debt statement in the bank format, sent to the bank by email, WhatsApp or the phone share menu with the Excel file.'},{v:'1.10.0',d:APP_DATE,n:'Send-reminders queue, budget vs actual, multiple businesses, bill photos, backup sharing.'},{v:'1.9.0',d:APP_DATE,n:'Cash-flow forecast, invoice with UPI QR and WhatsApp share, health score, loan-readiness report, voice or typed entry.'},{v:'1.8.3',d:APP_DATE,n:'Pop-up window announces a new version with Update now and Later buttons.'},{v:'1.8.2',d:APP_DATE,n:'Left sidebar with full section names (slide-out menu on phones) and a Help & Guide screen.'},{v:'1.8.1',d:APP_DATE,n:'Production entries can carry an optional work order or batch number.'},{v:'1.8.0',d:APP_DATE,n:'Every main input now has a speaker button: it shows what to write and reads it aloud in English, Hindi or Punjabi.'},{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
  context:()=>{const b=books();return 'Cash & bank '+fmt(b.cash)+'; debtors '+fmt(b.debt)+'; creditors '+fmt(b.cred)+'; closing stock '+fmt(b.closeStock)+' (rupees).'},
  getTab:()=>tab,goTab:t=>{tab=t;render()},
  guide:{
@@ -2430,6 +2506,7 @@ Object.assign(HELP_CFG.guide,{
  ready:{title:'Loan readiness',intro:'What a banker will see in your books and what to fix before applying.',fields:[['Documents','Tick the papers you have ready.','Tick each']],tips:['Print the report and keep it with your loan file.']}});
 Object.assign(HELP_CFG.guide,{
  ststmt:{title:'Stock statement to bank',intro:'The monthly stock and book-debt statement your bank asks for, ready in the usual format with drawing power.',fields:[['Bank email / WhatsApp','The branch officer\'s email and mobile. Saved for next time.','Once'],['Statement as on','Date of the statement.','Date'],['Send by email','Saves the Excel file and opens an email addressed to the bank with the summary.','Press once'],['Send on WhatsApp','Opens WhatsApp with the summary typed.','Press once'],['Share the Excel file','Phone share menu with the Excel file attached (Gmail, WhatsApp).','Press once']],tips:['Update stock and sales entries first so the figures are current.','Set the limit and margins in Bank DP.','You always press send yourself.']},
+ health2:{title:'Health check of books',intro:'Double entry means debit always equals credit. This screen checks that and the stock records.',fields:[['Trial balance / balance sheet difference','Must be 0.00.','Read'],['Fix','One tap mends a problem; differences go to the Suspense ledger so the books tally.','Press'],['Fix everything','Applies every available fix.','Press']],tips:['A red bar on every screen appears when the books do not tally.','Clear the Suspense balance with a journal once you know the cause.']},
  docs:{title:'Loan documents checklist',intro:'The papers banks usually ask for, with a tick for each.',fields:[['Tick','Mark each document when ready.','Tap']],tips:['Confirm the exact list with your branch.']},
  remq:{title:'Send reminders',intro:'Customers with overdue bills, each with a WhatsApp button that opens the message ready to send.',fields:[['Send next','Opens WhatsApp for the next customer who has not been sent a reminder today.','Press once'],['WhatsApp','Opens the message for that customer.','Press once']],tips:['Add mobile numbers in Ledgers so every customer has a button.']},
  bud:{title:'Budget vs actual',intro:'Type a monthly plan; actuals come from your vouchers.',fields:[['Budget boxes','Sales, purchases and expenses you plan for the month, in rupees.','Number']],tips:['Green means better than plan, red means well off plan.']},
