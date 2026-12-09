@@ -48,15 +48,25 @@ footer{text-align:center;color:var(--mut);font-size:12px;padding:14px}
 .rtitle{text-align:center;margin:4px 0 10px}.rtitle b{font-size:16px;display:block}
 @media print{header,.noprint,footer{display:none!important}body{background:#fff}main{padding:0}.card{border:0;padding:0}}
 .sub{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}.sub button{border:1px solid var(--line,#cbd5e1);background:#fff;padding:7px 12px;border-radius:16px;font-size:13px;cursor:pointer}.sub button.on{background:#14213d;color:#fff;border-color:#14213d}
+
+#menuBtn{display:none;position:absolute;right:12px;top:10px;background:rgba(255,255,255,.2);color:#fff;border:0;border-radius:8px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+#nav{flex-direction:column;gap:3px;position:fixed;left:0;top:var(--hh,90px);bottom:0;width:236px;overflow-y:auto;overflow-x:hidden;background:#112a4a;padding:8px 8px 40px;z-index:19}
+#nav button{border-radius:8px;text-align:left;width:100%;white-space:normal;padding:8px 10px;font-size:13px;background:transparent}
+#nav button:hover{background:rgba(255,255,255,.14)}
+#nav button.on{background:#fff;color:var(--ink)}
+#nav .nh{color:#9fd8d0;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;padding:8px 10px 2px}
+main{margin-left:244px}footer{margin-left:244px}
+@media(max-width:899px){#menuBtn{display:block}header h1{padding-right:84px}#nav{display:none;width:84%;max-width:320px;box-shadow:4px 0 18px rgba(0,0,0,.35)}body.menu #nav{display:flex}main,footer{margin-left:0}}
+@media print{main,footer{margin-left:0}}
 </style>
 </head>
 <body>
-<header id="hdrWrap"><h1>MSME Books &amp; Bank Pack <small id="hdrEntity"></small></h1><div class="by">Developed by Anil Sharma, Former General Manager, Central Bank of India. · <span id="verTag"></span> · <span id="langBox"></span></div><nav id="nav"></nav></header>
+<header id="hdrWrap"><h1>MSME Books &amp; Bank Pack <small id="hdrEntity"></small></h1><div class="by">Developed by Anil Sharma, Former General Manager, Central Bank of India. · <span id="verTag"></span> · <span id="langBox"></span></div><button id="menuBtn" data-act="menu">☰ Menu</button><nav id="nav"></nav></header>
 <main id="main"></main>
 <footer><b>Developed by Anil Sharma, Former General Manager, Central Bank of India.</b> · anilrajhor@gmail.com<br>Version <span id="verFoot"></span> · Offline app · data stays in this browser · take regular backups (Setup tab)</footer>
 <script>
 "use strict";
-const APP_VERSION='1.8.1',APP_DATE='2026-12-09';
+const APP_VERSION='1.8.3',APP_DATE='2026-12-09';
 /* ============ DATA MODEL ============ */
 const GROUPS={
  CAP:['Capital & Reserves','L'],USL:['Unsecured Loans (promoters / relatives)','L'],TL:['Term Loans','L'],CC:['Working Capital Loans (CC/OD)','L'],
@@ -240,10 +250,16 @@ function bankPack(){
   ratios:{currentRatio:R.cr,tolTnw:R.tolTnw,tolAtnw:R.tolAtnw,gpMargin:R.gpm,npMargin:R.npm,interestCover:R.icr}};
 }
 /* ============ UI ============ */
-const TABS=[['dash','Dashboard'],['setup','Setup'],['ledgers','Ledgers'],['vouch','Vouchers'],['stock','Stock'],['assets','Assets'],['reports','Reports'],['comp','GST / TDS / BRS'],['tools','Smart Tools'],['dp','Bank DP'],['pack','Bank Pack']];
+const TABS=[['dash','Dashboard'],['setup','Setup'],['ledgers','Ledgers'],['vouch','Vouchers'],['stock','Stock'],['assets','Assets'],['reports','Reports'],['comp','GST / TDS / BRS'],['tools','Smart Tools'],['dp','Bank DP'],['pack','Bank Pack'],['guide','❓ Help & Guide']];
 let tab='dash',UI={vtype:'Sales',jrows:4,rep:'tb',vq:'',vf:'',ledStmt:''};
-function renderNav(){$('nav').innerHTML=TABS.map(t=>`<button class="${t[0]===tab?'on':''}" data-tab="${t[0]}">${t[1]}</button>`).join('');$('hdrEntity').textContent=S.cfg.name?'· '+S.cfg.name:'';$('verTag').textContent='v'+APP_VERSION;if($('langBox')&&window.I18N)$('langBox').innerHTML=I18N.switcher()}
-const VIEWS={dash:()=>vDash(),setup:()=>vSetup(),ledgers:()=>vLedgers(),vouch:()=>vVouch(),stock:()=>vStock(),assets:()=>vAssets(),reports:()=>vReports(),comp:()=>vComp(),tools:()=>vTools(),dp:()=>vDP(),pack:()=>vPack()};
+const NAVH={dash:'Daily work',reports:'Reports & compliance',dp:'Bank',guide:'Help'};
+function renderNav(){document.body.classList.remove('menu');$('nav').innerHTML=TABS.map(t=>(NAVH[t[0]]?`<div class="nh">${NAVH[t[0]]}</div>`:'')+`<button class="${t[0]===tab?'on':''}" data-tab="${t[0]}">${t[1]}</button>`).join('');const hh=document.querySelector('header');if(hh)document.documentElement.style.setProperty('--hh',hh.offsetHeight+'px');$('hdrEntity').textContent=S.cfg.name?'· '+S.cfg.name:'';$('verTag').textContent='v'+APP_VERSION;if($('langBox')&&window.I18N)$('langBox').innerHTML=I18N.switcher()}
+function vGuide(){const o=a=>'<ol style="padding-left:20px;line-height:1.7">'+a.map(x=>'<li>'+x+'</li>').join('')+'</ol>';
+return `<div class="card"><h2>❓ Help & Guide</h2><p><b>MSME Books & Bank Pack</b><br>Version <b>${APP_VERSION}</b> · ${APP_DATE}<br>Developed by Anil Sharma, Former General Manager, Central Bank of India. · anilrajhor@gmail.com</p>
+<button class="btn" data-act="hlpScreen">📖 Guide for this screen</button><button class="btn" data-act="tour">🎓 Step-by-step lessons</button><button class="btn alt" data-act="hlpAsk">💬 Ask a question</button><button class="btn alt" data-act="hlpCheck">⟳ Check for update</button></div>
+<div class="card"><h2>Quick start</h2>${o(['<b>Setup</b>: enter business name, GSTIN, year, opening balances, and language.','<b>Ledgers</b>: add customers, suppliers, banks and expense heads. Add mobile and e-mail for reminders.','<b>Vouchers</b>: record sales, purchases, receipts, payments and journals every day.','<b>Stock</b>: items, purchases, production and sales. Stock value follows your method (FIFO or average).','<b>Assets</b>: fixed assets and depreciation.','<b>Reports</b>: trial balance, profit and loss, balance sheet, ageing. Check that the trial balance agrees.','<b>GST / TDS / BRS</b>: returns working, TDS and bank reconciliation.','<b>Bank DP</b> and <b>Bank Pack</b>: drawing power and the data pack for your banker (Excel/JSON).','<b>Backup</b>: download a backup file regularly (Setup). Data lives only in this browser.'])}
+<p style="color:var(--mut);font-size:12.5px">Every box has a small tip that says what to write; tap 🔊 to hear it.</p></div>`}
+const VIEWS={dash:()=>vDash(),setup:()=>vSetup(),ledgers:()=>vLedgers(),vouch:()=>vVouch(),stock:()=>vStock(),assets:()=>vAssets(),reports:()=>vReports(),comp:()=>vComp(),tools:()=>vTools(),dp:()=>vDP(),pack:()=>vPack(),guide:()=>vGuide()};
 function demoBar(){return remindBar()+(S.demo?`<div class="note noprint" style="background:#fff3cd;border-color:#f0d27a">🧪 <b>You are looking at DEMO data.</b> Practise freely — nothing here is real. <button class="btn sm" data-act="tour">▶ Learn step-by-step</button> <button class="btn sm red" data-act="eraseDemo">Erase demo data &amp; start my business</button></div>`:'')}
 function render(){renderNav();$('main').innerHTML=demoBar()+VIEWS[tab]();window.scrollTo(0,0);if(window.HELP)HELP.refresh();if(window.I18N)I18N.applyAll()}
 function rerender(){const y=window.scrollY;$('main').innerHTML=demoBar()+VIEWS[tab]();window.scrollTo(0,y);renderNav();if(window.HELP)HELP.refresh();if(window.I18N)I18N.applyAll()}
@@ -493,7 +509,7 @@ const ACT={
  rep(a){UI.rep=a;rerender()},print(){window.print()},jrow(){UI.jrows++;rerender()},
  backup(){download('MSMEBooks_backup_'+today()+'.json',JSON.stringify(S));audit('Backup downloaded');save()},
  restore(el){const f=el.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(d.v!==1||!d.ledgers)throw 0;S=migrate(d);save();toast('Backup restored');render()}catch(e){toast('Not a valid backup file',1)}};r.readAsText(f)},
- tour(){HELP.open('tour')},
+ tour(){HELP.open('tour')},menu(){document.body.classList.toggle('menu')},hlpScreen(){HELP.open('screen')},hlpAsk(){HELP.open('ask')},hlpCheck(){HELP.check()},
  fullPrint(){UI.rep='full';tab='reports';render()},
  eraseDemo(){if(confirm('Erase the demo data and start with a blank set of books? (You can load the demo again later from the Dashboard.)')){S=blank();save();tab='setup';render();toast('Demo erased — start with your business details')}},
  reset(){if(confirm('Erase ALL data in this browser? Download a backup first.')&&confirm('Really erase everything?')){S=blank();save();render()}},
@@ -1907,7 +1923,7 @@ I18N.PACK=P;
 window.HELP_CFG={
  key:'msmebooks',name:'MSME Books & Bank Pack',version:APP_VERSION,date:APP_DATE,versionUrl:'msme-books-version.json',
  byline:'Developed by Anil Sharma, Former General Manager, Central Bank of India.',email:'anilrajhor@gmail.com',
- changelog:[{v:'1.8.1',d:APP_DATE,n:'Production entries can carry an optional work order or batch number.'},{v:'1.8.0',d:APP_DATE,n:'Every main input now has a speaker button: it shows what to write and reads it aloud in English, Hindi or Punjabi.'},{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ changelog:[{v:'1.8.3',d:APP_DATE,n:'Pop-up window announces a new version with Update now and Later buttons.'},{v:'1.8.2',d:APP_DATE,n:'Left sidebar with full section names (slide-out menu on phones) and a Help & Guide screen.'},{v:'1.8.1',d:APP_DATE,n:'Production entries can carry an optional work order or batch number.'},{v:'1.8.0',d:APP_DATE,n:'Every main input now has a speaker button: it shows what to write and reads it aloud in English, Hindi or Punjabi.'},{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
  context:()=>{const b=books();return 'Cash & bank '+fmt(b.cash)+'; debtors '+fmt(b.debt)+'; creditors '+fmt(b.cred)+'; closing stock '+fmt(b.closeStock)+' (rupees).'},
  getTab:()=>tab,goTab:t=>{tab=t;render()},
  guide:{
@@ -2011,6 +2027,7 @@ if(window.I18N&&I18N.PACK){['hi','pa'].forEach(l=>{if(I18N.PACK[l])merge(I18N.PA
 
 (function(){const C=window.HELP_CFG,EN={guide:C.guide,tour:C.tour,suggest:C.suggest,kb:C.kb};
  C.applyLang=function(l){const p=window.I18N&&I18N.PACK&&I18N.PACK[l];['guide','tour','suggest','kb'].forEach(k=>{C[k]=(p&&p[k])||EN[k]})};})();
+HELP_CFG.guide.guide={title:'Help & Guide',intro:'Version details, quick start, screen guide, lessons and update check.',fields:[['Guide for this screen','Opens the instructions for the screen you are on.','Press once'],['Step-by-step lessons','A guided walk through the app.','Press once']],tips:['Download a backup regularly.']};
 
 /* ===== Shared Help / Learn / Ask / Voice / Version module ===== */
 (function(){
@@ -2278,5 +2295,23 @@ FT.add([
 [/^Branch$|^Cost centre$/i,'Choose the branch or cost centre this entry belongs to, if you track them.','यदि आप ट्रैक करते हैं तो वह शाखा या लागत केंद्र चुनें जिससे यह एंट्री जुड़ी है।','ਜੇ ਤੁਸੀਂ ਟਰੈਕ ਕਰਦੇ ਹੋ ਤਾਂ ਉਹ ਸ਼ਾਖਾ ਜਾਂ ਲਾਗਤ ਕੇਂਦਰ ਚੁਣੋ ਜਿਸ ਨਾਲ ਇਹ ਐਂਟਰੀ ਜੁੜੀ ਹੈ।'],
 [/^Work order/i,'Write the work order or batch number for this production run. It is optional.','वर्क ऑर्डर या बैच नंबर लिखें। यह वैकल्पिक है।','ਵਰਕ ਆਰਡਰ ਜਾਂ ਬੈਚ ਨੰਬਰ ਲਿਖੋ। ਇਹ ਵਿਕਲਪਿਕ ਹੈ।']
 ]);
+
+/* ===== update window: shows a pop-up when a newer version is hosted ===== */
+(function(){
+var CFG=window.HELP_CFG||{},VU=CFG.versionUrl,CUR=(typeof APP_VERSION!=='undefined')?APP_VERSION:CFG.version,KEY='updwin_'+(CFG.key||'app');
+if(!VU||!/^https?:$/.test(location.protocol))return;
+var style=document.createElement('style');style.textContent='#hUpd{display:none!important}#uwBg{position:fixed;inset:0;background:rgba(10,15,40,.55);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px}#uwBox{background:#fff;color:#1b1f3b;border-radius:14px;max-width:420px;width:100%;padding:18px 18px 14px;box-shadow:0 12px 40px rgba(0,0,0,.4);font:14px/1.5 -apple-system,Segoe UI,Roboto,sans-serif}#uwBox h3{margin:0 0 6px;font-size:17px}#uwBox p{margin:6px 0}#uwBox button{border:0;border-radius:9px;padding:10px 16px;font:inherit;cursor:pointer;margin:8px 8px 0 0}#uwNow{background:#15803d;color:#fff;font-weight:600}#uwLater{background:#e5e7eb;color:#1b1f3b}';document.head.appendChild(style);
+function cmp(a,b){var x=String(a).split('.').map(Number),y=String(b).split('.').map(Number);for(var i=0;i<3;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d}return 0}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+async function refresh(){try{if('serviceWorker' in navigator){var rs=await navigator.serviceWorker.getRegistrations();for(var i=0;i<rs.length;i++)await rs[i].unregister()}if(window.caches){var ks=await caches.keys();for(var j=0;j<ks.length;j++)await caches.delete(ks[j])}}catch(e){}
+ try{var u=new URL(location.href);u.searchParams.set('v',Date.now());location.replace(u.toString())}catch(e){location.reload()}}
+function show(j){if(document.getElementById('uwBg'))return;try{if(sessionStorage.getItem(KEY)===j.version)return}catch(e){}
+ var d=document.createElement('div');d.id='uwBg';d.innerHTML='<div id="uwBox" role="dialog" aria-modal="true"><h3>🔔 New version available</h3><p>Version <b>'+esc(j.version)+'</b> is ready. You are using <b>'+esc(CUR)+'</b>.</p>'+(j.notes?'<p style="color:#5d6785;font-size:13px">'+esc(j.notes)+'</p>':'')+'<p style="font-size:12.5px;color:#5d6785">Your data stays safe on this device. The app will reload once.</p><button id="uwNow">Update now</button><button id="uwLater">Later</button></div>';
+ document.body.appendChild(d);document.getElementById('uwNow').onclick=refresh;document.getElementById('uwLater').onclick=function(){d.remove();try{sessionStorage.setItem(KEY,j.version)}catch(e){}}}
+async function check(manual){try{var r=await fetch(VU+'?t='+Date.now(),{cache:'no-store'});if(!r.ok)return;var j=await r.json();if(cmp(j.version,CUR)>0){try{sessionStorage.removeItem(KEY)}catch(e){}show(j)}else if(manual===true)toast('You already have the latest version ('+CUR+').')}catch(e){if(manual===true)toast('Could not check for updates. You may be offline.')}}
+function toast(m){var t=document.createElement('div');t.textContent=m;t.style.cssText='position:fixed;left:50%;transform:translateX(-50%);bottom:90px;background:#1b1f3b;color:#fff;padding:10px 16px;border-radius:10px;z-index:99999;max-width:90%;font-size:13px';document.body.appendChild(t);setTimeout(function(){t.remove()},3000)}
+window.UPDWIN={check:check};if(window.HELP)window.HELP.check=function(){check(true)};
+setTimeout(check,1500);setInterval(check,30*60*1000);document.addEventListener('visibilitychange',function(){if(!document.hidden)check()});
+})();
 </script></body>
 </html>
