@@ -1,4 +1,4 @@
-const V='msme-books-1.25.0';
+const V='msme-books-1.25.2';
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(['./','index.html','manifest.webmanifest','icon-192.png','icon-512.png'])).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V&&x!=='share-tmp').map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const r=e.request,u=new URL(r.url);if(r.method==='POST'&&u.origin===location.origin&&u.searchParams.has('share')){e.respondWith((async()=>{try{const fd=await r.formData(),f=fd.get('file');if(f&&typeof f!=='string'){const c=await caches.open('share-tmp');await c.put(new URL('shared-file',self.registration.scope).href,new Response(f,{headers:{'x-name':encodeURIComponent(f.name||'shared'),'content-type':f.type||'application/octet-stream'}}))}}catch(x){}return Response.redirect(new URL('index.html?shared=1',self.registration.scope).href,303)})())}});
