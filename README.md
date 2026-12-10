@@ -1,5 +1,7 @@
 # MSME Books & Bank Pack
 
+**v1.24.4** - menu and header fix, one Loan readiness screen.
+
 **v1.24.3** - fixes from the audit list: see in-app Help > What is new.
 
 **v1.24.2** - Hindi and Punjabi for the newest screens; Projections tab: Download CMA file for Banker Suite and CMA Excel copy (sample/Sample_CMA_File.json).
