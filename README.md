@@ -1,5 +1,7 @@
 # MSME Books & Bank Pack
 
+**v1.25.0** - Actual vs target page (quarterly or half-yearly, seasonal weights, alerts).
+
 **v1.24.4** - menu and header fix, one Loan readiness screen.
 
 **v1.24.3** - fixes from the audit list: see in-app Help > What is new.
