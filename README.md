@@ -1,6 +1,6 @@
 # MSME Books & Bank Pack
 
-**v1.25.3** - Loan readiness report with all parameters.
+**v1.25.5** - Loan readiness report with all parameters.
 
 **v1.25.0** - Actual vs target page (quarterly or half-yearly, seasonal weights, alerts).
 
@@ -55,13 +55,21 @@ Existing saved data opens unchanged. New settings are stored in a new `fi` secti
 GST position (credit and debit notes now flow into the GST summary; reverse charge, blocked ITC, books-versus-portal reconciliation), Financial Intelligence → Projections and Banker Analysis, Backup & Security (encrypted backup, storage warning, Simple / Professional / Banking modes), AI mentor. The AI key is kept for the browser session only. See the in-app Help > What is new.
 
 
-## 1.25.3
+## 1.25.5
 - Loan readiness: tap any ratio to read and hear why it is favourable or unfavourable (English, Hindi, Punjabi).
 - Hindi and Punjabi added for most remaining screens. Demo data and names stay in English. Hindi and Punjabi text was written by the developer and should be reviewed.
 - Speech uses the phone's own voices; Punjabi voice is missing on some phones.
 
 Developed by Anil Sharma, Former General Manager, Central Bank of India. anilrajhor@gmail.com
 
-## 1.25.3
+## 1.25.5
 - Bank statement can be chosen inside the Auto-post card (Smart Tools).
 - Projections (1-5 years) has its own menu item and a note on which figures come from past books and which are your estimates.
+
+## 1.25.5
+- Loan readiness: explanations speak sentence by sentence and say if the phone has no voice for the language; more tappable tiles.
+- Projections up to 10 years.
+- Bank Pack page opens with a highlighted explanation box.
+
+## 1.25.5
+- Every page opens with a highlighted box saying what the page is for (English, Hindi, Punjabi).
