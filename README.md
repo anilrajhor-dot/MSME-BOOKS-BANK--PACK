@@ -1,0 +1,49 @@
+# MSME Books & Bank Pack
+
+**v1.24.3** - fixes from the audit list: see in-app Help > What is new.
+
+**v1.24.2** - Hindi and Punjabi for the newest screens; Projections tab: Download CMA file for Banker Suite and CMA Excel copy (sample/Sample_CMA_File.json).
+
+**v1.24.1** – see in-app Help > What is new.
+
+Free, offline accounting app for small businesses (MSMEs) in **English, हिन्दी and ਪੰਜਾਬੀ**.
+Record sales, purchases, receipts and payments; keep stock, fixed assets and GST; get trial balance,
+profit and loss, balance sheet, annexures and the bank drawing-power statement. One tap creates a
+**Bank Pack** file to send to your banker.
+
+- Works in the phone or computer browser, no sign-up; data stays on your device
+- Built-in help, voice, step-by-step lessons and practice data (can be erased and reloaded)
+- **v1.3.0 adds Smart Tools:** speak or type an entry in English / Hindi / Punjabi, bill photo capture, GST / TDS / EMI due-date reminders with WhatsApp follow-up to late-paying customers, one-tap backup to Google Drive via the share sheet, and an installable offline app.
+- **v1.2.1 adds fixed-asset disposal (sale value, gain/loss voucher).** **v1.2:** cash-flow & funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation, FIFO / batch / stock ledger, MIS dashboard, schedules, branches & cost centres, maker-checker approval, Smart Query
+- Update message appears automatically when a new version is published
+
+**Use:** open the page link, tap the language box at the top, tap "Learn step-by-step".
+
+Developed by Anil Sharma, Former General Manager, Central Bank of India. anilrajhor@gmail.com
+
+## Publishing (GitHub Pages)
+1. Upload ALL files (`index.html`, `msme-books-version.json`, `manifest.webmanifest`, `sw.js`, `icon-192.png`, `icon-512.png`) to the repository root.
+2. Settings -> Pages -> Deploy from branch `main` / root.
+3. New release: replace `index.html`, then raise `version` in `msme-books-version.json`.
+   Users see a green "Update now" bar.
+
+`sample/Sample_Bank_Pack.json` is a ready example of the file the app creates.
+
+## v1.4.0
+New tools added; see the in-app Help > What is new.
+
+## v1.23.0 additions
+New tab **Financial Intelligence**: accuracy checks, debtors/creditors ageing as on a date (due-date buckets, bill settlements honoured), drawing power in eight steps (stock-creditor tagging, physical stock, ineligible stock, location), break-even on materials consumed with editable fixed/variable classes, 29 ratios with formula and source figures, owner/banker/investor interpretation, adverse-ratio diagnosis, and benchmarks you enter with their source.
+Corrections: ageing now excludes entries after the statement date; drawing power no longer deducts all creditors (only suppliers tagged "for stock purchases"); break-even uses materials consumed, not purchases; cash flow splits drawings from capital and can show tax actually paid.
+Existing saved data opens unchanged. New settings are stored in a new `fi` section with safe defaults; untagged suppliers are NOT deducted from stock until you tag them.
+
+## v1.22.0 additions
+- **Google Drive auto-backup** (Setup): paste your own Google OAuth Client ID once; add the GitHub Pages address as an authorised JavaScript origin.
+- **Barcode scanning**: Stock → Barcodes, and Scan barcode in the multi-item invoice. Camera scanning needs a browser with BarcodeDetector (Android Chrome); otherwise type or use a scanner gun.
+- **One-tap import**: Smart Tools → One-tap import. On Android, with the app installed to the Home screen, Share from WhatsApp → MSME Books (uses `share_target` in `manifest.webmanifest` and `sw.js`; keep all files together).
+
+## v1.22.0
+- **Complete audit and bank report pack**: Bank Pack / Reports → Open complete pack; one document with cover, contents, all statements, drawing power and GST summary. Print or Save as PDF.
+
+## v1.24.1
+GST position (credit and debit notes now flow into the GST summary; reverse charge, blocked ITC, books-versus-portal reconciliation), Financial Intelligence → Projections and Banker Analysis, Backup & Security (encrypted backup, storage warning, Simple / Professional / Banking modes), AI mentor. The AI key is kept for the browser session only. See the in-app Help > What is new.
