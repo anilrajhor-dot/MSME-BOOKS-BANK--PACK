@@ -66,7 +66,7 @@ main{margin-left:244px}footer{margin-left:244px}
 <footer><b>Developed by Anil Sharma, Former General Manager, Central Bank of India.</b> · anilrajhor@gmail.com<br>Version <span id="verFoot"></span> · Offline app · data stays in this browser · take regular backups (Setup tab)</footer>
 <script>
 "use strict";
-const APP_VERSION='1.13.0',APP_DATE='2026-12-09';
+const APP_VERSION='1.21.0',APP_DATE='2026-12-10';
 /* ============ DATA MODEL ============ */
 const GROUPS={
  CAP:['Capital & Reserves','L'],USL:['Unsecured Loans (promoters / relatives)','L'],TL:['Term Loans','L'],CC:['Working Capital Loans (CC/OD)','L'],
@@ -1908,6 +1908,642 @@ const _pv=ACT.postV;ACT.postV=function(){const before=S.vouchers.length;_pv.appl
 window.HC29={HC,FIX};
 })();
 
+/* ===== v1.14.0 MSME: "What should I do next?" on the dashboard ===== */
+(function(){
+const lines=()=>{
+ const I=[],add=(sev,t,tab,lab)=>I.push({sev,t,tab,lab}),b=books(),k=S.bank||{},t=today(),day=+t.slice(8,10),ym=t.slice(0,7);
+ try{const h=HC29.HC().I.filter(x=>x.sev==='bad');if(h.length)add(0,'Your books do not tally: '+h[0].title+'.','health2','Fix it')}catch(e){}
+ const d=bankDP(b);
+ const su=[['Add your business name and address',!!S.cfg.name,'setup'],['Add your customers and suppliers',S.ledgers.some(l=>l.group==='DEBT'||l.group==='CRED'),'ledgers'],['Add your stock items',S.items.length>0,'stock'],['Enter your first sale or purchase',S.vouchers.length>0,'vouch'],['Enter your bank and limit details',!!(k.name&&k.limit>0),'dp']];
+ const sd=su.filter(x=>x[1]).length;if(sd<su.length){const n=su.find(x=>!x[1]);add(1,'Getting started ('+sd+' of '+su.length+' done). Next: '+n[0]+'.',n[2],'Go')}
+ const hist=S.stmtHist||[];if(k.limit>0||k.name){if(!hist.some(x=>x.asOf.slice(0,7)===ym)){add(day>10?0:2,day>10?'This month’s stock statement has not gone to the bank and the 10th has passed.':'Stock statement for the bank is due by the 10th.','ststmt','Prepare it')}}
+ const od=d.ag.rows.filter(r=>r.age>60);if(od.length){const tot=od.reduce((a,r)=>a+r.amt,0),by={};od.forEach(r=>by[r.party]=(by[r.party]||0)+r.amt);const top=Object.keys(by).sort((a,c)=>by[c]-by[a]).slice(0,3).join(', ');add(2,'₹ '+fmt(tot)+' is overdue by more than 60 days from '+od.length+' invoice(s). Largest: '+top+'.','remq','Send reminders')}
+ try{const cr=credAgeing(b,clampDate(t)).filter(r=>r.age>45);if(cr.length)add(3,'₹ '+fmt(cr.reduce((a,r)=>a+r.amt,0))+' is owed to suppliers for over 45 days. Pay on time to keep credit.','reports','See reports')}catch(e){}
+ if(d.limit>0){if(d.avail<0)add(0,'The account is ₹ '+fmt(-d.avail)+' above drawing power. The bank may stop withdrawals.','dp','See details');else if(d.eff>0&&d.out/d.eff>=0.9)add(2,'Using '+(d.out/d.eff*100).toFixed(0)+'% of your drawing power. Little room left.','dp','See details')}
+ const pn=S.vouchers.filter(v=>v.status==='Pending').length;if(pn)add(3,pn+' entr'+(pn>1?'ies are':'y is')+' waiting for approval and not in your books yet.','vouch','Review');
+ let lb=0;try{lb=Date.parse(localStorage.getItem('msmebooks_lastbackup')||'')||0}catch(e){}
+ if(S.vouchers.length&&!(Date.now()-lb<7*864e5))add(2,lb?'Last backup was '+Math.floor((Date.now()-lb)/864e5)+' days ago. Take one now.':'You have never taken a backup. Your books exist only on this phone.','setup','Back up');
+ try{let u=0;for(let i=0;i<localStorage.length;i++){const kk=localStorage.key(i);u+=(kk.length+(localStorage.getItem(kk)||'').length)*2}if(u/5242880>=0.7)add(2,'Phone storage for this app is '+(u/5242880*100).toFixed(0)+'% full. Back up and clear old photos.','setup','Back up')}catch(e){}
+ return I.sort((a,c)=>a.sev-c.sev)}
+function card(){
+ const L=lines();
+ return `<div class="card noprint"><h2>What should I do next?</h2>${L.length?L.slice(0,5).map(x=>`<div style="display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eef"><span style="font-size:18px">${x.sev===0?'❌':x.sev<=2?'⚠':'ℹ'}</span><span style="flex:1;font-size:14px">${esc(x.t)}</span><button class="btn alt" data-tab="${x.tab}">${esc(x.lab)}</button></div>`).join('')+(L.length>5?`<small>${L.length-5} more once these are done.</small>`:''):'<div class="note ok">Everything is in order. Keep entering your sales and purchases as they happen.</div>'}</div>`}
+const _d=VIEWS.dash;VIEWS.dash=()=>card()+_d();
+window.MS30={lines};
+})();
+
+/* ===== v1.15.0 MSME: unit conversion, payment mode, import / export ===== */
+(function(){
+const UC=()=>S.uc||(S.uc={});
+const $$=id=>document.getElementById(id),V=x=>{const e=$$(x);return e?e.value:''};
+const MODES=['Cash','UPI','NEFT','RTGS','IMPS','Cheque','Card','Other'];
+const item=sku=>S.items.find(i=>i.sku===sku);
+/* ---------- screen blocks ---------- */
+const trade=()=>`<div class="card" id="x31"><h2>Unit and trade details</h2><div class="row2">
+ ${field('Unit of this quantity','<select id="xUn"><option value="">Base unit</option></select>')}
+ ${field('Rate per that unit ₹ (fills taxable value)','<input id="xRt" type="number" step="0.01">')}
+ ${field('Trade type','<select id="xTr"><option>Domestic</option><option>Import</option><option>Export</option></select>')}</div>
+ <div id="xFx" style="display:none"><div class="row2">
+ ${field('Currency','<input id="xCur" value="USD" maxlength="4">')}${field('Exchange rate ₹ per 1 unit','<input id="xFxr" type="number" step="0.0001">')}
+ ${field('Amount in foreign currency','<input id="xFa" type="number" step="0.01">')}
+ <span id="xImp">${field('Customs duty ₹ (BCD + SWS etc.)','<input id="xCd" type="number" step="0.01" value="0">')}${field('Freight, insurance, clearing ₹','<input id="xFr" type="number" step="0.01" value="0">')}</span>
+ <span id="xExp">${field('Export GST treatment','<select id="xLut"><option value="lut">Under LUT (no IGST)</option><option value="igst">With IGST payment</option></select>')}</span>
+ ${field('Bill of Entry / Shipping Bill no.','<input id="xDoc">')}</div></div>
+ <div class="note" id="xCalc">Pick the stock item first to see its units. Quantity is typed in the unit chosen above.</div></div>`;
+const modeBox=()=>`<div class="row2">${field('Payment mode','<select id="xMd">'+MODES.map(m=>`<option>${m}</option>`).join('')+'</select>')}${field('UTR / UPI ref / cheque no.','<input id="xRf">')}</div>`;
+function recalc(){
+ const t=UI.vtype;if(t!=='Sales'&&t!=='Purchase')return;
+ const sku=V('vItem'),it=item(sku),uc=UC()[sku],un=$$('xUn'),q=num(V('vQty')),tr=V('xTr'),n=$$('xCalc');if(!n)return;
+ const f=(uc&&un&&un.value===uc.alt)?uc.f:1,base=it?it.uom:'unit',sel=un&&un.value?un.value:base;
+ $$('xFx').style.display=tr==='Domestic'?'none':'';$$('xImp').style.display=tr==='Import'?'':'none';$$('xExp').style.display=tr==='Export'?'':'none';
+ let msg='',amt=null;
+ if(tr!=='Domestic'){
+  const fa=num(V('xFa')),fx=num(V('xFxr'));
+  if(fa>0&&fx>0){const val=r2(fa*fx);
+   if(tr==='Import'){const cd=num(V('xCd')),fr=num(V('xFr'));amt=r2(val+cd+fr);msg=`Goods ₹ ${fmt(val)} + freight ₹ ${fmt(fr)} + customs ₹ ${fmt(cd)} = landed cost ₹ ${fmt(amt)}. IGST is charged on this value and treated as input tax.`;$$('vGst').value=S.cfg.gstRate}
+   else{amt=val;const lut=V('xLut')==='lut';$$('vGst').value=lut?0:S.cfg.gstRate;msg=`Export value ₹ ${fmt(val)}. ${lut?'No IGST under LUT (zero-rated).':'IGST charged; claim refund later.'}`}
+   $$('vSup').value='Inter'}
+  else msg='Enter the foreign amount and the exchange rate.';
+ }else{const r=num(V('xRt'));if(r>0&&q>0)amt=r2(q*r)}
+ if(amt!==null)$$('vAmt').value=amt;
+ if(q>0&&amt===null)amt=num(V('vAmt'));
+ if(q>0&&amt>0){const bq=q*f;msg+=(msg?' ':'')+`Quantity in stock units: ${bq} ${base}. Cost / price per ${base}: ₹ ${fmt(amt/bq)}${f!==1?` (per ${sel}: ₹ ${fmt(amt/q)})`:''}.`}
+ else if(!msg)msg='Pick the stock item first to see its units. Quantity is typed in the unit chosen above.';
+ n.textContent=msg;
+}
+function units(){
+ const sku=V('vItem'),it=item(sku),uc=UC()[sku],un=$$('xUn');if(!un)return;
+ un.innerHTML='<option value="">'+(it?it.uom:'Base unit')+' (stock unit)</option>'+(uc?`<option value="${esc(uc.alt)}">${esc(uc.alt)} (1 = ${uc.f} ${esc(it.uom)})</option>`:'');recalc();
+}
+document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#x31,#vQty,#vAmt'))recalc()});
+document.addEventListener('change',e=>{if(e.target.id==='vItem')units();else if(e.target.closest&&e.target.closest('#x31'))recalc()});
+/* ---------- wrap voucher screen ---------- */
+const _v=VIEWS.vouch;
+VIEWS.vouch=()=>{let h=_v();const t=UI.vtype,mark='<button class="btn" data-act="postV">';
+ if(t==='Sales'||t==='Purchase')h=h.replace(mark,trade()+mark);
+ else if(t==='Receipt'||t==='Payment'||t==='Contra')h=h.replace(mark,modeBox()+mark);
+ return h+modeCard()+tradeCard()};
+/* ---------- wrap posting ---------- */
+const _p=ACT.postV;
+ACT.postV=function(){
+ const t=UI.vtype,n0=S.vouchers.length,tag={};let q0=null;
+ if(t==='Sales'||t==='Purchase'){
+  const sku=V('vItem'),uc=UC()[sku],un=$$('xUn'),tr=V('xTr');
+  if(tr!=='Domestic'){if(!(num(V('xFa'))>0&&num(V('xFxr'))>0))return toast('Enter foreign amount and exchange rate',1);
+   tag.trade={k:tr,cur:V('xCur').trim().toUpperCase(),fx:num(V('xFxr')),fa:num(V('xFa')),cd:tr==='Import'?num(V('xCd')):0,fr:tr==='Import'?num(V('xFr')):0,lut:tr==='Export'&&V('xLut')==='lut',doc:V('xDoc').trim()}}
+  if(uc&&un&&un.value===uc.alt&&num(V('vQty'))>0){q0=V('vQty');tag.unit={u:uc.alt,q:+q0,f:uc.f};$$('vQty').value=r2(+q0*uc.f*1e4)/1e4}
+ }else if(t==='Receipt'||t==='Payment'||t==='Contra'){tag.mode=V('xMd');tag.ref=V('xRf').trim()}
+ _p.apply(this,arguments);
+ if(S.vouchers.length>n0){const v=S.vouchers[S.vouchers.length-1];v.meta=v.meta||{};
+  if(tag.trade)v.meta.trade=tag.trade;if(tag.unit)v.meta.unit=tag.unit;
+  if(tag.mode){v.meta.mode=tag.mode;v.meta.ref=tag.ref;v.narr=((v.narr||'')+' ['+tag.mode+(tag.ref?' '+tag.ref:'')+']').trim()}
+  if(tag.trade){v.narr=((v.narr||'')+' ['+tag.trade.k+' '+tag.trade.cur+' '+tag.trade.fa+' @ '+tag.trade.fx+(tag.trade.doc?' '+tag.trade.doc:'')+']').trim()}
+  save();rerender()}
+ else if(q0!==null&&$$('vQty'))$$('vQty').value=q0;
+};
+/* ---------- summaries under the day book ---------- */
+function modeCard(){
+ const m={};MODES.concat(['Not stated']).forEach(k=>m[k]={r:0,p:0,n:0});
+ S.vouchers.forEach(v=>{if(v.type!=='Receipt'&&v.type!=='Payment')return;const k=(v.meta&&v.meta.mode)||'Not stated',a=v.lines.reduce((s,l)=>s+l.dr,0);m[k][v.type==='Receipt'?'r':'p']+=a;m[k].n++});
+ const rows=Object.keys(m).filter(k=>m[k].n);if(!rows.length)return'';
+ return `<div class="card"><h2>Receipts and payments by mode</h2><div class="tw"><table><tr><th>Mode</th><th class="n">Entries</th><th class="n">Received ₹</th><th class="n">Paid ₹</th></tr>${rows.map(k=>`<tr><td>${k}</td><td class="n">${m[k].n}</td><td class="n">${fmt(m[k].r)}</td><td class="n">${fmt(m[k].p)}</td></tr>`).join('')}</table></div><div class="note">Pick the bank ledger in Received in / Paid from, and the mode (UPI, NEFT, RTGS, cheque) with its reference number. Older entries show as Not stated.</div></div>`}
+function tradeCard(){
+ const L=S.vouchers.filter(v=>v.meta&&v.meta.trade);if(!L.length)return'';
+ let imp=0,exp=0,cd=0;
+ const rows=L.map(v=>{const t=v.meta.trade,val=v.meta.taxable||0;if(t.k==='Import'){imp+=val;cd+=t.cd}else exp+=val;
+  return `<tr><td>${dd(v.date)}</td><td>${esc(v.no)}</td><td>${t.k}</td><td>${esc(t.doc||'')}</td><td class="n">${esc(t.cur)} ${fmt(t.fa)}</td><td class="n">${t.fx}</td><td class="n">${fmt(val)}</td><td class="n">${fmt(t.cd)}</td><td>${t.k==='Export'?(t.lut?'LUT':'IGST'):'IGST input'}</td></tr>`}).join('');
+ return `<div class="card"><h2>Import and export register</h2><div class="tw"><table><tr><th>Date</th><th>No.</th><th>Type</th><th>BoE / SB</th><th class="n">Foreign</th><th class="n">Rate</th><th class="n">₹ value</th><th class="n">Customs ₹</th><th>GST</th></tr>${rows}<tr class="tot"><td colspan=6>Imports ₹ ${fmt(imp)} · Exports ₹ ${fmt(exp)}</td><td></td><td class="n">${fmt(cd)}</td><td></td></tr></table></div></div>`}
+/* ---------- unit conversion table on Stock tab ---------- */
+const _s=VIEWS.stock;
+VIEWS.stock=()=>_s()+`<div class="card"><h2>Units of measure and conversion</h2><div class="note">Stock is kept in one base unit. If you buy or sell in another unit (box, dozen, tonne), give it here with how many base units it holds. You can then type the quantity in that unit on the voucher; fractions such as 2.5 are allowed.</div><div class="tw"><table><tr><th>Item</th><th>Base unit</th><th>Other unit</th><th>1 other = base</th><th></th></tr>${S.items.map((i,x)=>{const c=UC()[i.sku]||{};return `<tr><td>${esc(i.sku)}</td><td>${esc(i.uom)}</td><td><input id="ucA${x}" value="${esc(c.alt||'')}" style="width:80px"></td><td><input id="ucF${x}" type="number" step="0.0001" value="${c.f||''}" style="width:80px"></td><td><button class="btn sm" data-act="ucSet" data-arg="${x}">Save</button></td></tr>`}).join('')}</table></div></div>`;
+ACT.ucSet=function(x){const i=S.items[+x],a=V('ucA'+x).trim(),f=num(V('ucF'+x));if(!i)return;
+ if(!a){delete UC()[i.sku];save();toast('Removed');return rerender()}
+ if(!(f>0))return toast('Enter how many base units make one '+a,1);UC()[i.sku]={alt:a,f};audit('Unit '+i.sku+' '+a+'='+f);save();toast('Saved');rerender()};
+/* ---------- re-fill unit list after each screen draw ---------- */
+const _r=render;render=function(){_r.apply(this,arguments);if(tab==='vouch')try{units()}catch(e){}};
+const _rr=rerender;rerender=function(){_rr.apply(this,arguments);if(tab==='vouch')try{units()}catch(e){}};
+window.MS31={recalc,units};
+})();
+
+/* ===== v1.16.0 MSME: loan EMI posting with schedule ===== */
+(function(){
+const g=id=>{const e=document.getElementById(id);return e?e.value:''};
+const out=code=>{const l=books().L[code];return l?r2(-l.net):0};
+function plan(){
+ const code=g('lnL'),emi=num(g('lnE')),rate=num(g('lnR')),o=out(code);if(!code||!(emi>0))return null;
+ const i=r2(o*rate/1200),p=r2(emi-i);let bal=o,n=0,tot=0;const rows=[];
+ while(bal>0.5&&n<600){const ii=r2(bal*rate/1200),pp=Math.min(bal,r2(emi-ii));if(pp<=0){n=-1;break}rows.push([n+1,ii,pp,r2(bal-pp)]);bal=r2(bal-pp);tot+=ii;n++}
+ return {o,i,p,n,tot,rows}}
+function show(){const n=document.getElementById('lnNote'),p=plan();if(!n)return;
+ if(!p){n.textContent='Choose the loan ledger and enter the EMI.';return}
+ n.innerHTML=`Outstanding ₹ ${fmt(p.o)}. This month: interest ₹ ${fmt(p.i)}, principal ₹ ${fmt(p.p)}.`+(p.n<0?' <b>EMI is less than the monthly interest.</b>':` Loan ends in about ${p.n} months; total interest ₹ ${fmt(p.tot)}.`)}
+document.addEventListener('input',e=>{if(e.target.closest&&e.target.closest('#lnCard'))show()});
+document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('#lnCard'))show()});
+const _v=VIEWS.vouch;
+VIEWS.vouch=()=>_v()+`<div class="card" id="lnCard"><h2>Post a loan EMI</h2><div class="row2">
+ ${field('Loan ledger (term loan)',`<select id="lnL">${lopt(['TL','CC'])}</select>`)}${field('Paid from (bank ledger)',`<select id="lnB">${lopt(['CASH'])}</select>`)}
+ ${field('Interest ledger',`<select id="lnI">${lopt(['FIN'])}</select>`)}${field('EMI amount ₹','<input id="lnE" type="number" step="0.01">')}
+ ${field('Interest rate % a year','<input id="lnR" type="number" step="0.01">')}${field('Date',`<input id="lnD" type="date" value="${clampDate(today())}">`)}</div>
+ <div class="note" id="lnNote">Choose the loan ledger and enter the EMI.</div>
+ <button class="btn" data-act="lnPost">Post EMI</button> <button class="btn alt" data-act="lnSch">Show repayment schedule</button><div id="lnSch"></div></div>`;
+ACT.lnSch=function(){const p=plan(),e=document.getElementById('lnSch');if(!p||p.n<0)return toast('Enter loan, EMI and rate first',1);
+ e.innerHTML=`<div class="tw"><table><tr><th>Month</th><th class="n">Interest ₹</th><th class="n">Principal ₹</th><th class="n">Balance ₹</th></tr>${p.rows.map(r=>`<tr><td>${r[0]}</td><td class="n">${fmt(r[1])}</td><td class="n">${fmt(r[2])}</td><td class="n">${fmt(r[3])}</td></tr>`).join('')}</table></div>`};
+ACT.lnPost=function(){const p=plan(),c=S.cfg,d=g('lnD'),L=g('lnL'),B=g('lnB'),I=g('lnI');
+ if(!p||p.n<0)return toast('Enter loan, EMI and rate; EMI must exceed monthly interest',1);
+ if(!L||!B||!I)return toast('Select the loan, bank and interest ledgers',1);
+ if(d<c.fyStart||d>c.fyEnd)return toast('Date is outside the financial year',1);if(c.lockDate&&d<=c.lockDate)return toast('Date is on/before the lock date',1);
+ const pr=Math.min(p.p,p.o),emi=r2(pr+p.i),lines=[{code:L,dr:pr,cr:0},{code:I,dr:p.i,cr:0},{code:B,dr:0,cr:emi}].filter(l=>l.dr||l.cr);
+ const no=nextNo('Journal');S.vouchers.push({id:Date.now(),no,date:d,type:'Journal',narr:'Loan EMI: principal '+fmt(pr)+', interest '+fmt(p.i),lines,meta:{emi:true},status:c.makerChecker?'Pending':'Approved',by:c.maker||'User',at:new Date().toISOString(),br:'',cc:''});
+ audit('Loan EMI '+no);save();toast('Posted '+no);rerender()};
+})();
+
+/* ===== v1.17.0 MSME: bill-wise settlement of debtors, year-end close ===== */
+(function(){
+const g=id=>{const e=document.getElementById(id);return e?e.value:''};
+const AL=()=>S.alloc||(S.alloc=[]);
+const dayBefore=()=>{const d=new Date(S.cfg.fyStart+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)};
+function invs(code,b,raw){
+ const l=b.L[code],inv=[],op=l.od-l.oc;if(op>0)inv.push({no:'Opening balance',date:dayBefore(),amt:op});
+ AV().filter(v=>v.type==='Sales'&&v.meta&&v.meta.party===code).forEach(v=>inv.push({no:v.no,date:v.date,amt:v.meta.total}));
+ inv.sort((a,c)=>a.date<c.date?-1:1);
+ if(!raw)AL().filter(a=>a.code===code).forEach(a=>{const i=inv.find(x=>x.no===a.no);if(i)i.amt=Math.max(0,r2(i.amt-a.amt))});
+ return inv}
+/* ageing that honours bill-wise settlements; the rest is matched oldest first as before */
+ageing=function(b,asOf){
+ const rows=[];
+ S.ledgers.filter(l=>l.group==='DEBT').forEach(l=>{
+  let out=b.L[l.code].net;if(out<=0.005)return;
+  const inv=invs(l.code,b),alloc=[];let rem=out;
+  for(let i=inv.length-1;i>=0&&rem>0.005;i--){const a=Math.min(rem,inv[i].amt);if(a>0.005){alloc.push({no:inv[i].no,date:inv[i].date,amt:a});rem-=a}}
+  if(rem>0.005)alloc.push({no:'Unreconciled (journal / other debits)',date:dayBefore(),amt:rem});
+  alloc.reverse().forEach(a=>{const age=Math.max(0,daysBetween(a.date,asOf));rows.push({party:l.name,code:l.code,no:a.no,date:a.date,age,amt:a.amt})});
+ });
+ const bk=[0,0,0,0,0];rows.forEach(r=>{r.bk=r.age<=30?0:r.age<=60?1:r.age<=90?2:r.age<=180?3:4;bk[r.bk]+=r.amt});
+ return {rows,bk,total:rows.reduce((a,r)=>a+r.amt,0)}};
+function billBox(){
+ const code=g('alP');if(!code)return'';const b=books(),inv=invs(code,b,1);
+ return `<div class="tw"><table><tr><th>Invoice</th><th>Date</th><th class="n">Amount ₹</th><th class="n">Paid against this bill ₹</th></tr>${inv.map((i,x)=>{const a=AL().filter(z=>z.code===code&&z.no===i.no).reduce((s,z)=>s+z.amt,0);return `<tr><td>${esc(i.no)}</td><td>${dd(i.date)}</td><td class="n">${fmt(i.amt)}</td><td><input id="alA${x}" type="number" step="0.01" value="${a||''}" style="width:90px" data-no="${esc(i.no)}" data-max="${i.amt}"></td></tr>`}).join('')}</table></div><button class="btn" data-act="alSave">Save settlement</button>`}
+const _v=VIEWS.vouch;
+VIEWS.vouch=()=>_v()+`<div class="card" id="alCard"><h2>Settle specific bills (customers)</h2><div class="note">After posting a receipt, say which invoices it paid. Ageing and the bank statement then use your allocation. Anything you leave blank is matched oldest bill first.</div>
+ ${field('Customer',`<select id="alP"><option value="">-</option>${lopt(['DEBT'])}</select>`)}<div id="alBox"></div></div>`;
+document.addEventListener('change',e=>{if(e.target.id==='alP'){const x=document.getElementById('alBox');if(x)x.innerHTML=billBox()}});
+ACT.alSave=function(){const code=g('alP');if(!code)return;let bad=0;const keep=AL().filter(a=>a.code!==code),add=[];
+ document.querySelectorAll('#alBox input[data-no]').forEach(e=>{const a=num(e.value),m=num(e.dataset.max);if(a>m+0.005)bad++;else if(a>0)add.push({code,no:e.dataset.no,amt:a})});
+ if(bad)return toast('A bill cannot be paid more than its amount',1);
+ S.alloc=keep.concat(add);audit('Bill-wise settlement '+code);save();toast('Saved');rerender()};
+/* ---------- year-end close ---------- */
+const PL=['SALES','OINC','PUR','DEXP','IEXP','FIN','DEP','TAX'];
+function checks(){const e=[],b=books();
+ if(S.vouchers.some(v=>v.status==='Pending'))e.push('Approve or delete pending vouchers.');
+ if(Math.abs(b.bsDiff)>0.5||Math.abs(b.openDiff)>0.5)e.push('Books do not tally; use the Health check first.');
+ if(!S.ledgers.some(l=>l.group==='CAP'))e.push('Add a capital or reserves ledger to carry the profit.');
+ return e}
+function yeCard(){const e=checks(),b=books(),n=+S.cfg.fyEnd.slice(0,4)+1;
+ return `<div class="card"><h2>Close the year and start the next</h2><div class="note">Carries closing balances, closing stock and the year’s profit into opening balances of ${n-1===+S.cfg.fyStart.slice(0,4)?S.cfg.fyStart.slice(0,4)+1:n}-${String(n+1).slice(2)}, keeps this year’s vouchers in an archive inside the app and starts fresh numbering. A backup file downloads first.</div>
+ <div class="note ${e.length?'bad':'ok'}">${e.length?e.join('<br>'):'Ready. Profit for the year: ₹ '+fmt(b.pat)+'.'}</div>
+ ${e.length?'':field('Add profit (or loss) to ledger',`<select id="yeCap">${lopt(['CAP'])}</select>`)+field('Type CLOSE to confirm','<input id="yeOk">')+'<button class="btn" data-act="yeClose">Close year</button>'}
+ ${(S.archive||[]).length?'<div class="note">Archived years: '+S.archive.map(a=>esc(a.fy)+' (profit ₹ '+fmt(a.profit)+', '+a.vouchers.length+' vouchers)').join('; ')+'</div>':''}</div>`}
+const _s=VIEWS.setup;VIEWS.setup=()=>_s()+yeCard();
+ACT.yeClose=function(){
+ if(checks().length)return toast('Fix the listed points first',1);if(g('yeOk').trim().toUpperCase()!=='CLOSE')return toast('Type CLOSE to confirm',1);
+ const cap=g('yeCap');if(!cap)return toast('Choose the capital ledger',1);
+ ACT.backup();
+ const b=books(),sk=b.sk,fy=S.cfg.fyStart+' to '+S.cfg.fyEnd,pat=r2(b.pat);
+ S.ledgers.forEach(l=>{const m=b.L[l.code];if(!m)return;
+  if(PL.includes(l.group)||l.group==='STK'){l.od=0;l.oc=0;return}
+  let net=m.net;if(l.code===cap)net-=pat;
+  l.od=net>0?r2(net):0;l.oc=net<0?r2(-net):0});
+ S.items.forEach(i=>{const s=sk.st[i.sku];if(!s)return;const q=Math.max(0,s.qty);i.qty0=r2(q*1e4)/1e4;i.rate0=q>0?r2(s.val/s.qty*1e4)/1e4:num(i.rate0)});
+ S.assets=S.assets.filter(a=>!(num(a.sale)>0)).map(a=>{const d=depCalc(a);a.gross=num(a.gross)+num(a.add);a.open=r2(num(a.open)+num(a.add)-d);a.add=0;a.addDate='';return a});
+ (S.archive=S.archive||[]).push({fy,closedAt:new Date().toISOString(),profit:pat,vouchers:S.vouchers,moves:S.moves,alloc:S.alloc||[]});
+ S.vouchers=[];S.moves=[];S.alloc=[];
+ Object.keys(S.cfg.next).forEach(k=>S.cfg.next[k]=1);
+ const y=d=>(+d.slice(0,4)+1)+d.slice(4);S.cfg.fyStart=y(S.cfg.fyStart);S.cfg.fyEnd=y(S.cfg.fyEnd);S.cfg.lockDate='';
+ audit('Year closed '+fy);save();toast('Year closed. New year is open.');render()};
+window.MS33={checks,invs};
+})();
+
+/* ===== v1.18.0 MSME: multi-item invoice, quotations, GST return sheet, forex difference, supplier bill-wise ===== */
+(function(){
+const g=id=>{const e=document.getElementById(id);return e?e.value:''};
+const MI={t:'Sales'},ROWS=6;
+const ensureLed=(code,name,group)=>{if(!S.ledgers.some(l=>l.code===code))S.ledgers.push({code,name,group,sub:'',od:0,oc:0});return code};
+const gstL=t=>S.ledgers.find(l=>l.group==='DUTY'&&(t==='Sales'?/output/i:/input/i).test(l.name));
+/* ---------- build and post a multi-item document ---------- */
+function readDoc(){const rows=[];for(let i=0;i<ROWS;i++){const sku=g('miS'+i),q=num(g('miQ'+i)),r=num(g('miR'+i));if(!sku&&!q&&!r)continue;rows.push({sku,hsn:g('miH'+i).trim(),qty:q,rate:r,gst:g('miG'+i)===''?S.cfg.gstRate:num(g('miG'+i))})}
+ return {type:MI.t,party:g('miP'),led:g('miL'),date:g('miD'),sup:g('miU'),bill:g('miB').trim(),narr:g('miN').trim(),rows}}
+function calc(doc){const L=doc.rows.map(r=>{const it=S.items.find(i=>i.sku===r.sku),amt=r2(r.qty*r.rate),tax=r2(amt*r.gst/100);return {...r,desc:it?it.desc:'',uom:it?it.uom:'',amt,tax}});
+ const amt=r2(L.reduce((a,l)=>a+l.amt,0)),tax=r2(L.reduce((a,l)=>a+l.tax,0));return {L,amt,tax,tot:r2(amt+tax)}}
+function postDoc(doc,quiet){
+ const c=S.cfg,t=doc.type;if(!doc.rows.length)return toast('Add at least one line',1)||0;
+ if(doc.rows.some(r=>!(r.qty>0)||!(r.rate>0)||!r.sku))return toast('Every line needs an item, quantity and rate',1)||0;
+ if(!doc.party||!doc.led)return toast('Select the party and ledger',1)||0;
+ if(!doc.date||doc.date<c.fyStart||doc.date>c.fyEnd)return toast('Date is outside the financial year',1)||0;
+ if(c.lockDate&&doc.date<=c.lockDate)return toast('Date is on/before the lock date',1)||0;
+ if(Math.abs(books().openDiff)>0.5)return toast('Fix opening balance difference first',1)||0;
+ const k=calc(doc),gl=gstL(t);if(k.tax>0&&!gl)return toast('Create a GST '+(t==='Sales'?'Output':'Input')+' ledger (group Duties & Taxes)',1)||0;
+ const lines=t==='Sales'?[{code:doc.party,dr:k.tot,cr:0},{code:doc.led,dr:0,cr:k.amt}].concat(k.tax>0?[{code:gl.code,dr:0,cr:k.tax}]:[]):[{code:doc.led,dr:k.amt,cr:0}].concat(k.tax>0?[{code:gl.code,dr:k.tax,cr:0}]:[]).concat([{code:doc.party,dr:0,cr:k.tot}]);
+ const rates=[...new Set(k.L.map(l=>l.gst))],no=nextNo(t),id=Date.now()+Math.floor(Math.random()*1000);
+ const v={id,no,date:doc.date,type:t,narr:doc.narr,lines,meta:{party:doc.party,taxable:k.amt,tax:k.tax,total:k.tot,gst:rates.length===1?rates[0]:r2(k.amt?k.tax/k.amt*100:0),sup:doc.sup,bill:t==='Purchase'?doc.bill:'',lines:k.L.map(l=>({sku:l.sku,desc:l.desc,uom:l.uom,hsn:l.hsn,qty:l.qty,rate:l.rate,gst:l.gst,amt:l.amt,tax:l.tax}))},status:c.makerChecker?'Pending':'Approved',by:c.maker||'User',at:new Date().toISOString(),br:'',cc:''};
+ S.vouchers.push(v);const mv=k.L.map(l=>({id,date:doc.date,type:t==='Sales'?'out':'in',sku:l.sku,qty:l.qty,rate:l.rate,ref:no,batch:'',expiry:''}));mv.forEach(m=>S.moves.push(m));
+ if(t==='Sales'&&!c.negStock){const sk=stockCalc();if(Object.values(sk.st).some(s=>s.err.length)){S.vouchers.pop();S.moves.length-=mv.length;c.next[t]--;return toast('Not enough stock for one of the items',1)||0}}
+ k.L.forEach(l=>{const it=S.items.find(i=>i.sku===l.sku);if(it&&l.hsn)it.hsn=l.hsn});
+ audit('Voucher '+no+' (multi-item)');save();if(!quiet)toast('Posted '+no);return v}
+/* ---------- invoice print ---------- */
+function invHtml(src){const m=src.meta?src.meta:null,doc=src.doc||null,t=src.type||(doc&&doc.type),c=S.cfg;
+ const Lr=m?m.lines:calc(doc).L,sup=m?m.sup:doc.sup,pid=m?m.party:doc.party,date=m?src.date:doc.date,no=src.no;
+ const amt=r2(Lr.reduce((a,l)=>a+l.amt,0)),tax=r2(Lr.reduce((a,l)=>a+l.tax,0)),isQ=!m;
+ const party=(S.ledgers.find(l=>l.code===pid)||{}).name||pid,title=isQ?(t==='Sales'?'QUOTATION':'PURCHASE ORDER'):(t==='Sales'?'TAX INVOICE':'PURCHASE BILL');
+ return `<!doctype html><meta charset="utf-8"><title>${esc(no)}</title><style>body{font:13px Arial;margin:18px;color:#111}table{border-collapse:collapse;width:100%}td,th{border:1px solid #888;padding:4px 6px}th{background:#eee}.n{text-align:right}h2{margin:0}@media print{button{display:none}}</style>
+ <button onclick="print()">Print / Save as PDF</button><h2>${esc(c.name||'')}</h2><div>${esc(c.address||'')}${c.gstin?'<br>GSTIN: '+esc(c.gstin):''}</div><h3 style="text-align:center">${title}</h3>
+ <table><tr><td>No.: <b>${esc(no)}</b></td><td>Date: <b>${dd(date)}</b></td></tr><tr><td colspan=2>${t==='Sales'?'Bill to':'Supplier'}: <b>${esc(party)}</b> · Supply: ${sup==='Inter'?'Inter-state':'Intra-state'}</td></tr></table><br>
+ <table><tr><th>#</th><th>Item</th><th>HSN</th><th class="n">Qty</th><th class="n">Rate ₹</th><th class="n">Taxable ₹</th><th class="n">GST %</th><th class="n">GST ₹</th><th class="n">Amount ₹</th></tr>
+ ${Lr.map((l,i)=>`<tr><td>${i+1}</td><td>${esc(l.desc||l.sku)}</td><td>${esc(l.hsn||'')}</td><td class="n">${l.qty} ${esc(l.uom||'')}</td><td class="n">${fmt(l.rate)}</td><td class="n">${fmt(l.amt)}</td><td class="n">${l.gst}</td><td class="n">${fmt(l.tax)}</td><td class="n">${fmt(r2(l.amt+l.tax))}</td></tr>`).join('')}
+ <tr><th colspan=5 class="n">Total</th><th class="n">${fmt(amt)}</th><th></th><th class="n">${fmt(tax)}</th><th class="n">${fmt(r2(amt+tax))}</th></tr></table>
+ <p>${sup==='Inter'?'IGST ₹ '+fmt(tax):'CGST ₹ '+fmt(tax/2)+' + SGST ₹ '+fmt(tax/2)}</p><p><small>${isQ?'This is not a tax invoice.':'Computer generated.'}</small></p>`}
+function showDoc(src){const h=invHtml(src),w=window.open('','_blank');if(w){w.document.write(h);w.document.close()}else{download((src.no||'document')+'.html',h,'text/html');toast('Downloaded; open the file to print')}}
+/* ---------- screens ---------- */
+function form(){const t=MI.t,rows=[];for(let i=0;i<ROWS;i++)rows.push(`<tr><td><select id="miS${i}" onchange="MS34.pick(${i})"><option value="">-</option>${S.items.map(x=>`<option value="${esc(x.sku)}">${esc(x.sku)} ${esc(x.desc)}</option>`).join('')}</select></td><td><input id="miH${i}" style="width:70px"></td><td><input id="miQ${i}" type="number" step="0.001" style="width:70px"></td><td><input id="miR${i}" type="number" step="0.01" style="width:80px"></td><td><input id="miG${i}" type="number" value="${S.cfg.gstRate}" style="width:50px"></td></tr>`);
+ return `<div class="card" id="miCard"><h2>Multi-item invoice / bill</h2><div class="row2">${field('Document',`<select onchange="MS34.type(this.value)"><option${t==='Sales'?' selected':''} value="Sales">Sales invoice (customer)</option><option${t==='Purchase'?' selected':''} value="Purchase">Purchase bill (supplier)</option></select>`)}
+ ${field(t==='Sales'?'Customer':'Supplier',`<select id="miP">${lopt([t==='Sales'?'DEBT':'CRED'])}</select>`)}${field(t==='Sales'?'Sales ledger':'Purchase ledger',`<select id="miL">${lopt([t==='Sales'?'SALES':'PUR'])}</select>`)}
+ ${field('Date',`<input id="miD" type="date" value="${clampDate(today())}">`)}${field('Supply',`<select id="miU"><option value="Intra">Intra-state (CGST+SGST)</option><option value="Inter">Inter-state (IGST)</option></select>`)}${t==='Purchase'?field('Supplier bill no.','<input id="miB">'):''}${field('Narration','<input id="miN">')}</div>
+ <div class="tw"><table><tr><th>Item</th><th>HSN</th><th>Qty</th><th>Rate ₹</th><th>GST %</th></tr>${rows.join('')}</table></div>
+ <button class="btn" data-act="miPost">Post</button> <button class="btn alt" data-act="miQuote">Save as ${t==='Sales'?'quotation':'purchase order'}</button><div class="note">Up to ${ROWS} lines. Each line has its own HSN and GST rate. Stock moves for every item. Print the document from the list below.</div></div>`}
+function lists(){
+ const D=S.vouchers.filter(v=>v.meta&&v.meta.lines).slice(-8).reverse(),Q=S.quotes||[];let h='';
+ if(D.length)h+=`<div class="card"><h2>Multi-item documents</h2><div class="tw"><table><tr><th>Date</th><th>No.</th><th class="n">Total ₹</th><th></th></tr>${D.map(v=>`<tr><td>${dd(v.date)}</td><td>${esc(v.no)}</td><td class="n">${fmt(v.meta.total)}</td><td><button class="btn sm" data-act="miPrint" data-arg="${v.id}">Print</button></td></tr>`).join('')}</table></div></div>`;
+ if(Q.length)h+=`<div class="card"><h2>Quotations and purchase orders</h2><div class="tw"><table><tr><th>No.</th><th>Date</th><th>Party</th><th class="n">₹</th><th></th></tr>${Q.map(q=>{const k=calc(q.doc);return `<tr><td>${esc(q.no)}</td><td>${dd(q.doc.date)}</td><td>${esc((S.ledgers.find(l=>l.code===q.doc.party)||{}).name||q.doc.party)}</td><td class="n">${fmt(k.tot)}</td><td><button class="btn sm" data-act="qView" data-arg="${q.id}">View</button> <button class="btn sm" data-act="qConv" data-arg="${q.id}">Make ${q.doc.type==='Sales'?'invoice':'bill'}</button> <button class="btn sm alt" data-act="qDel" data-arg="${q.id}">×</button></td></tr>`}).join('')}</table></div></div>`;
+ return h}
+/* supplier bill-wise */
+const AL=()=>S.alloc||(S.alloc=[]);
+const dayBefore=()=>{const d=new Date(S.cfg.fyStart+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)};
+function invsC(code,b,raw){const l=b.L[code],inv=[],op=l.oc-l.od;if(op>0)inv.push({no:'Opening balance',date:dayBefore(),amt:op});
+ AV().filter(v=>v.type==='Purchase'&&v.meta&&v.meta.party===code).forEach(v=>inv.push({no:v.no,date:v.date,amt:v.meta.total}));inv.sort((a,c)=>a.date<c.date?-1:1);
+ if(!raw)AL().filter(a=>a.code===code).forEach(a=>{const i=inv.find(x=>x.no===a.no);if(i)i.amt=Math.max(0,r2(i.amt-a.amt))});return inv}
+credAgeing=function(b,asOf){const rows=[];
+ S.ledgers.filter(l=>l.group==='CRED').forEach(l=>{const out=-b.L[l.code].net;if(out<=0.005)return;const inv=invsC(l.code,b),al=[];let rem=out;
+  for(let i=inv.length-1;i>=0&&rem>0.005;i--){const a=Math.min(rem,inv[i].amt);if(a>0.005){al.push({no:inv[i].no,date:inv[i].date,amt:a});rem-=a}}
+  if(rem>0.005)al.push({no:'Unreconciled',date:dayBefore(),amt:rem});
+  al.reverse().forEach(a=>rows.push({party:l.name,code:l.code,no:a.no,date:a.date,age:Math.max(0,daysBetween(a.date,asOf)),amt:a.amt}))});return rows};
+function supBox(){const code=g('alPs');if(!code)return'';const inv=invsC(code,books(),1);
+ return `<div class="tw"><table><tr><th>Bill</th><th>Date</th><th class="n">Amount ₹</th><th class="n">Paid ₹</th></tr>${inv.map((i,x)=>{const a=AL().filter(z=>z.code===code&&z.no===i.no).reduce((s,z)=>s+z.amt,0);return `<tr><td>${esc(i.no)}</td><td>${dd(i.date)}</td><td class="n">${fmt(i.amt)}</td><td><input type="number" step="0.01" value="${a||''}" style="width:90px" data-no="${esc(i.no)}" data-max="${i.amt}"></td></tr>`}).join('')}</table></div><button class="btn" data-act="alSaveC">Save settlement</button>`}
+ACT.alSaveC=function(){const code=g('alPs');if(!code)return;let bad=0;const keep=AL().filter(a=>a.code!==code),add=[];
+ document.querySelectorAll('#alBoxS input[data-no]').forEach(e=>{const a=num(e.value),m=num(e.dataset.max);if(a>m+0.005)bad++;else if(a>0)add.push({code,no:e.dataset.no,amt:a})});
+ if(bad)return toast('A bill cannot be paid more than its amount',1);S.alloc=keep.concat(add);audit('Bill-wise settlement '+code);save();toast('Saved');rerender()};
+document.addEventListener('change',e=>{if(e.target.id==='alPs'){const x=document.getElementById('alBoxS');if(x)x.innerHTML=supBox()}});
+/* forex difference */
+function fxCard(){return `<div class="card"><h2>Exchange difference (foreign party)</h2><div class="note">After a foreign receipt or payment is posted at the bank rate, enter the booking rate and the settlement rate. The gain or loss is posted by journal against the party.</div><div class="row2">
+ ${field('Customer or supplier',`<select id="fxP">${lopt(['DEBT','CRED'])}</select>`)}${field('Foreign amount settled','<input id="fxF" type="number" step="0.01">')}${field('Rate when invoiced ₹','<input id="fxB" type="number" step="0.0001">')}${field('Rate when settled ₹','<input id="fxS" type="number" step="0.0001">')}${field('Date',`<input id="fxD" type="date" value="${clampDate(today())}">`)}</div><button class="btn" data-act="fxPost">Post difference</button></div>`}
+ACT.fxPost=function(){const p=g('fxP'),f=num(g('fxF')),b=num(g('fxB')),s=num(g('fxS')),d=g('fxD'),c=S.cfg;
+ if(!p||!(f>0)||!(b>0)||!(s>0))return toast('Enter party, amount and both rates',1);if(d<c.fyStart||d>c.fyEnd||(c.lockDate&&d<=c.lockDate))return toast('Date not allowed',1);
+ const diff=r2(f*(s-b));if(Math.abs(diff)<0.005)return toast('No difference to post',1);
+ const cust=(S.ledgers.find(l=>l.code===p)||{}).group==='DEBT',gain=cust?diff>0:diff<0,a=Math.abs(diff);
+ const G=ensureLed('FXG','Exchange gain','OINC'),Ls=ensureLed('FXL','Exchange loss','FIN');
+ const lines=cust?(gain?[{code:p,dr:a,cr:0},{code:G,dr:0,cr:a}]:[{code:Ls,dr:a,cr:0},{code:p,dr:0,cr:a}]):(gain?[{code:p,dr:a,cr:0},{code:G,dr:0,cr:a}]:[{code:Ls,dr:a,cr:0},{code:p,dr:0,cr:a}]);
+ const no=nextNo('Journal');S.vouchers.push({id:Date.now(),no,date:d,type:'Journal',narr:'Exchange '+(gain?'gain':'loss')+' on settlement',lines,meta:{fx:true},status:c.makerChecker?'Pending':'Approved',by:c.maker||'User',at:new Date().toISOString(),br:'',cc:''});
+ audit('Exchange difference '+no);save();toast('Posted '+no+': '+(gain?'gain':'loss')+' ₹ '+fmt(a));rerender()};
+/* GST return sheet */
+function gstData(){const o={},h={};
+ AV().filter(v=>(v.type==='Sales'||v.type==='Purchase')&&v.meta).forEach(v=>{const m=v.meta,ls=m.lines||[{amt:m.taxable,tax:m.tax,gst:m.gst,hsn:'',desc:'',qty:0}];
+  ls.forEach(l=>{const k=v.type+'|'+l.gst+'|'+(m.sup||'Intra'),r=o[k]=o[k]||{type:v.type,rate:l.gst,sup:m.sup||'Intra',n:0,tx:0,tax:0};r.tx+=l.amt;r.tax+=l.tax;r.n++;
+   if(l.hsn&&v.type==='Sales'){const q=h[l.hsn]=h[l.hsn]||{hsn:l.hsn,qty:0,tx:0,tax:0};q.qty+=l.qty;q.tx+=l.amt;q.tax+=l.tax}})});
+ AV().filter(v=>v.meta&&v.meta.note).forEach(v=>{const n=v.meta.note,ty=n.k==='CN'?'Sales':'Purchase',k=ty+'|'+n.gst+'|'+n.sup,r=o[k]=o[k]||{type:ty,rate:n.gst,sup:n.sup,n:0,tx:0,tax:0};r.tx-=n.taxable;r.tax-=n.tax});
+ return {rows:Object.values(o).sort((a,b)=>a.type<b.type?1:a.type>b.type?-1:a.rate-b.rate),hsn:Object.values(h)}}
+function gstCard(){const d=gstData();if(!d.rows.length)return'';const sum=t=>d.rows.filter(r=>r.type===t).reduce((a,r)=>a+r.tax,0);
+ return `<div class="card"><h2>GST return sheet (rate-wise)</h2><div class="tw"><table><tr><th>Type</th><th class="n">GST %</th><th>Supply</th><th class="n">Taxable ₹</th><th class="n">GST ₹</th></tr>${d.rows.map(r=>`<tr><td>${r.type==='Sales'?'Outward':'Inward'}</td><td class="n">${r.rate}</td><td>${r.sup}</td><td class="n">${fmt(r.tx)}</td><td class="n">${fmt(r.tax)}</td></tr>`).join('')}</table></div>
+ <div class="note">Output tax ₹ ${fmt(sum('Sales'))} · Input tax ₹ ${fmt(sum('Purchase'))} · Net payable ₹ ${fmt(sum('Sales')-sum('Purchase'))}. Compare with GSTR-1 and GSTR-3B before filing.</div>
+ ${d.hsn.length?`<h3>HSN summary (outward)</h3><div class="tw"><table><tr><th>HSN</th><th class="n">Qty</th><th class="n">Taxable ₹</th><th class="n">GST ₹</th></tr>${d.hsn.map(r=>`<tr><td>${esc(r.hsn)}</td><td class="n">${r.qty}</td><td class="n">${fmt(r.tx)}</td><td class="n">${fmt(r.tax)}</td></tr>`).join('')}</table></div>`:''}
+ <button class="btn alt" data-act="gstCsv">Download as CSV</button></div>`}
+ACT.gstCsv=function(){const d=gstData();download('GST_sheet_'+today()+'.csv',FX.csvOut([['Type','GST %','Supply','Taxable','GST']].concat(d.rows.map(r=>[r.type,r.rate,r.sup,r2(r.tx),r2(r.tax)])).concat([[],['HSN','','Qty','Taxable','GST']]).concat(d.hsn.map(r=>[r.hsn,'',r.qty,r2(r.tx),r2(r.tax)]))),'text/csv')};
+/* ---------- wiring ---------- */
+const _v=VIEWS.vouch;VIEWS.vouch=()=>{const h=_v(),i=h.indexOf('<div class="card"><h2>Day book');return i<0?h+form()+lists():h.slice(0,i)+form()+lists()+h.slice(i)+fxCard()+`<div class="card" id="alCardS"><h2>Settle specific bills (suppliers)</h2>${field('Supplier',`<select id="alPs"><option value="">-</option>${lopt(['CRED'])}</select>`)}<div id="alBoxS"></div></div>`};
+const _c=VIEWS.comp;VIEWS.comp=()=>_c()+gstCard();
+Object.assign(ACT,{
+ miPost(){const d=readDoc();if(postDoc(d))rerender()},
+ miQuote(){const d=readDoc();if(!d.rows.length||!d.party)return toast('Add the party and at least one line',1);S.qn=(S.qn||0)+1;const no=(d.type==='Sales'?'QT-':'PO-')+String(S.qn).padStart(4,'0');(S.quotes=S.quotes||[]).push({id:Date.now(),no,doc:d});save();toast('Saved '+no);rerender()},
+ miPrint(id){const v=S.vouchers.find(x=>x.id==id);if(v)showDoc(v)},
+ qView(id){const q=(S.quotes||[]).find(x=>x.id==id);if(q)showDoc({no:q.no,doc:q.doc,type:q.doc.type})},
+ qConv(id){const q=(S.quotes||[]).find(x=>x.id==id);if(!q)return;const d={...q.doc,date:clampDate(today())};const v=postDoc(d);if(v){S.quotes=S.quotes.filter(x=>x.id!=id);save();rerender()}},
+ qDel(id){S.quotes=(S.quotes||[]).filter(x=>x.id!=id);save();rerender()}});
+window.MS34={type(t){MI.t=t;rerender()},pick(i){const it=S.items.find(x=>x.sku===g('miS'+i));if(it){if(it.hsn&&!g('miH'+i))document.getElementById('miH'+i).value=it.hsn;if(!g('miR'+i)&&num(it.rate0)>0)document.getElementById('miR'+i).value=it.rate0}},postDoc,calc,gstData,invHtml};
+})();
+
+/* ===== v1.18.0 MSME: payroll (PF, ESI, TDS) and auto-post from bank statement ===== */
+(function(){
+const g=id=>{const e=document.getElementById(id);return e?e.value:''};
+const EMP=()=>S.emp||(S.emp=[]);
+const ensureLed=(code,name,group)=>{if(!S.ledgers.some(l=>l.code===code))S.ledgers.push({code,name,group,sub:'',od:0,oc:0});return code};
+const PF={wageCap:15000,ee:12,er:12},ESI={limit:21000,ee:0.75,er:3.25};
+function slip(e,lop,dim){const f=dim>0?Math.max(0,(dim-lop)/dim):1,basic=r2(num(e.basic)*f),other=r2(num(e.other)*f),gross=r2(basic+other);
+ const pw=e.pf?Math.min(basic,PF.wageCap):0,pfE=r2(pw*PF.ee/100),pfR=r2(pw*PF.er/100),es=e.esi&&gross>0&&gross<=ESI.limit,esE=es?r2(gross*ESI.ee/100):0,esR=es?r2(gross*ESI.er/100):0,tds=r2(num(e.tds));
+ return {gross,pfE,pfR,esE,esR,tds,net:r2(gross-pfE-esE-tds),cost:r2(gross+pfR+esR)}}
+const dim=m=>{const[y,mo]=m.split('-').map(Number);return new Date(y,mo,0).getDate()};
+function view(){const m=g('prM')||clampDate(today()).slice(0,7),l=EMP();
+ const run=S.payRuns||[],done=run.find(r=>r.month===m);
+ const lopRow=i=>`<input id="prL${i}" type="number" step="0.5" value="0" style="width:55px">`;
+ return `<div class="card"><h2>Employees</h2><div class="row2">${field('Name','<input id="peN">')}${field('Basic pay ₹ a month','<input id="peB" type="number">')}${field('Other allowances ₹','<input id="peO" type="number" value="0">')}${field('TDS on salary ₹ a month','<input id="peT" type="number" value="0">')}
+ ${field('PF applies',`<select id="peP"><option value="1">Yes</option><option value="0">No</option></select>`)}${field('ESI applies',`<select id="peE"><option value="1">Yes</option><option value="0">No</option></select>`)}</div><button class="btn" data-act="peAdd">Add employee</button>
+ ${l.length?`<div class="tw"><table><tr><th>Name</th><th class="n">Basic</th><th class="n">Other</th><th>PF</th><th>ESI</th><th class="n">TDS</th><th></th></tr>${l.map((e,i)=>`<tr><td>${esc(e.name)}</td><td class="n">${fmt(e.basic)}</td><td class="n">${fmt(e.other)}</td><td>${e.pf?'Yes':'No'}</td><td>${e.esi?'Yes':'No'}</td><td class="n">${fmt(e.tds)}</td><td><button class="btn sm alt" data-act="peDel" data-arg="${i}">×</button></td></tr>`).join('')}</table></div>`:''}</div>
+ ${l.length?`<div class="card"><h2>Monthly salary</h2>${field('Month',`<input id="prM" type="month" value="${m}" onchange="rerender()">`)}
+ <div class="tw"><table><tr><th>Name</th><th>Days absent</th></tr>${l.map((e,i)=>`<tr><td>${esc(e.name)}</td><td>${lopRow(i)}</td></tr>`).join('')}</table></div>
+ <button class="btn alt" data-act="prShow">Calculate</button><div id="prOut"></div>
+ ${done?`<div class="note bad">Salary for ${m} was already posted as ${esc(done.no)}.</div>`:''}</div>`:''}
+ <div class="card"><div class="note">PF: employee ${PF.ee}% and employer ${PF.er}% on basic up to ₹ ${PF.wageCap}. ESI: employee ${ESI.ee}% and employer ${ESI.er}% when gross is up to ₹ ${ESI.limit}. Rates are common defaults; confirm with your accountant. Posting creates ledgers Salaries, Salary Payable, PF Payable, ESI Payable and TDS Payable.</div></div>`}
+function calcAll(){const m=g('prM'),d=dim(m),rows=EMP().map((e,i)=>({e,s:slip(e,num(g('prL'+i)),d)}));const t=k=>r2(rows.reduce((a,r)=>a+r.s[k],0));return {m,rows,tot:{gross:t('gross'),pfE:t('pfE'),pfR:t('pfR'),esE:t('esE'),esR:t('esR'),tds:t('tds'),net:t('net'),cost:t('cost')}}}
+ACT.peAdd=function(){const n=g('peN').trim(),b=num(g('peB'));if(!n||!(b>0))return toast('Enter name and basic pay',1);EMP().push({id:Date.now(),name:n,basic:b,other:num(g('peO')),tds:num(g('peT')),pf:g('peP')==='1',esi:g('peE')==='1'});save();rerender()};
+ACT.peDel=function(i){EMP().splice(+i,1);save();rerender()};
+ACT.prShow=function(){const a=calcAll(),o=document.getElementById('prOut');
+ o.innerHTML=`<div class="tw"><table><tr><th>Name</th><th class="n">Gross</th><th class="n">PF</th><th class="n">ESI</th><th class="n">TDS</th><th class="n">Net pay</th></tr>${a.rows.map(r=>`<tr><td>${esc(r.e.name)}</td><td class="n">${fmt(r.s.gross)}</td><td class="n">${fmt(r.s.pfE)}</td><td class="n">${fmt(r.s.esE)}</td><td class="n">${fmt(r.s.tds)}</td><td class="n">${fmt(r.s.net)}</td></tr>`).join('')}<tr class="tot"><td>Total</td><td class="n">${fmt(a.tot.gross)}</td><td class="n">${fmt(a.tot.pfE)}</td><td class="n">${fmt(a.tot.esE)}</td><td class="n">${fmt(a.tot.tds)}</td><td class="n">${fmt(a.tot.net)}</td></tr></table></div>
+ <div class="note">Employer PF ₹ ${fmt(a.tot.pfR)} and ESI ₹ ${fmt(a.tot.esR)} are extra. Total cost to the business ₹ ${fmt(a.tot.cost)}.</div><button class="btn" data-act="prPost">Post salary journal</button> <button class="btn alt" data-act="prCsv">Download CSV</button>`};
+ACT.prCsv=function(){const a=calcAll();download('Salary_'+a.m+'.csv',FX.csvOut([['Name','Gross','PF employee','PF employer','ESI employee','ESI employer','TDS','Net pay']].concat(a.rows.map(r=>[r.e.name,r.s.gross,r.s.pfE,r.s.pfR,r.s.esE,r.s.esR,r.s.tds,r.s.net]))),'text/csv')};
+ACT.prPost=function(){const a=calcAll(),c=S.cfg,m=a.m,d=m+'-'+String(dim(m)).padStart(2,'0');
+ if((S.payRuns||[]).some(r=>r.month===m))return toast('Salary for this month is already posted',1);
+ if(d<c.fyStart||d>c.fyEnd||(c.lockDate&&d<=c.lockDate))return toast('Month is outside the year or locked',1);if(a.tot.gross<=0)return toast('Nothing to post',1);
+ const sal=ensureLed('PRSAL','Salaries & Wages','IEXP'),net=ensureLed('PRNET','Salary Payable','OCL'),pf=ensureLed('PRPF','PF Payable','OCL'),es=ensureLed('PRESI','ESI Payable','OCL'),td=ensureLed('PRTDS','TDS on Salary Payable','OCL'),T=a.tot;
+ const lines=[{code:sal,dr:T.cost,cr:0},{code:net,dr:0,cr:T.net},{code:pf,dr:0,cr:r2(T.pfE+T.pfR)},{code:es,dr:0,cr:r2(T.esE+T.esR)},{code:td,dr:0,cr:T.tds}].filter(l=>l.dr||l.cr);
+ const dr=r2(lines.reduce((x,l)=>x+l.dr,0)),cr=r2(lines.reduce((x,l)=>x+l.cr,0));if(Math.abs(dr-cr)>0.01)return toast('Journal does not balance',1);
+ const no=nextNo('Journal');S.vouchers.push({id:Date.now(),no,date:d,type:'Journal',narr:'Salary for '+m,lines,meta:{payroll:m},status:c.makerChecker?'Pending':'Approved',by:c.maker||'User',at:new Date().toISOString(),br:'',cc:''});
+ (S.payRuns=S.payRuns||[]).push({month:m,no});audit('Payroll '+m+' '+no);save();toast('Posted '+no+'. Pay the net salary with a Payment voucher to Salary Payable.');rerender()};
+/* ---------- auto-post from bank statement ---------- */
+const RL=()=>S.rules||(S.rules=[]);
+const modeOf=n=>/upi/i.test(n)?'UPI':/neft/i.test(n)?'NEFT':/rtgs/i.test(n)?'RTGS':/imps/i.test(n)?'IMPS':/chq|cheque|clg/i.test(n)?'Cheque':'';
+function match(){const st=window.IMP&&IMP.stm;if(!st)return null;const bank=g('apB')||(S.apBank||'');
+ return st.tx.map(t=>{const r=RL().find(x=>x.kw&&t.n.toLowerCase().includes(x.kw.toLowerCase()));const amt=t.cr>0?t.cr:t.dr,rec=t.cr>0;
+  const dup=bank&&AV().some(v=>v.date===t.d&&v.lines.some(l=>l.code===bank&&Math.abs((rec?l.dr:l.cr)-amt)<0.01));return {t,rule:r,amt,rec,dup}})}
+function apCard(){const m=match(),R=RL(),opts=lopt(Object.keys(GROUPS).filter(x=>x!=='CASH'&&x!=='STK'));
+ return `<div class="card"><h2>Auto-post from bank statement</h2><div class="note">Import a statement above first. Add rules such as: narration contains “rent” goes to Rent ledger. Matched lines become Receipts or Payments, with UPI / NEFT / RTGS mode noted. Lines already in your books are skipped.</div>
+ <div class="row2">${field('Keyword in narration','<input id="apK">')}${field('Post to ledger',`<select id="apL">${opts}</select>`)}</div><button class="btn alt" data-act="apRule">Add rule</button>
+ ${R.length?`<div class="tw"><table><tr><th>Keyword</th><th>Ledger</th><th></th></tr>${R.map((r,i)=>`<tr><td>${esc(r.kw)}</td><td>${esc(lname(r.led))}</td><td><button class="btn sm alt" data-act="apDel" data-arg="${i}">×</button></td></tr>`).join('')}</table></div>`:''}
+ ${m?`${field('Bank ledger of this statement',`<select id="apB" onchange="S.apBank=this.value;rerender()">${lopt(['CASH']).replace('value="'+(S.apBank||'')+'"','value="'+(S.apBank||'')+'" selected')}</select>`)}
+ <div class="note">${m.filter(x=>x.rule&&!x.dup).length} line(s) ready to post, ${m.filter(x=>x.dup).length} already in books, ${m.filter(x=>!x.rule&&!x.dup).length} without a rule.</div><button class="btn" data-act="apPost">Post matched lines</button>`:''}</div>`}
+Object.assign(ACT,{
+ apRule(){const k=g('apK').trim(),l=g('apL');if(!k||!l)return toast('Enter keyword and ledger',1);RL().push({kw:k,led:l});save();rerender()},
+ apDel(i){RL().splice(+i,1);save();rerender()},
+ apPost(){const bank=S.apBank||g('apB'),m=match(),c=S.cfg;if(!bank||!m)return toast('Choose the bank ledger',1);let n=0,sk=0;
+  m.filter(x=>x.rule&&!x.dup).forEach(x=>{const d=x.t.d;if(d<c.fyStart||d>c.fyEnd||(c.lockDate&&d<=c.lockDate)||x.rule.led===bank){sk++;return}
+   const type=x.rec?'Receipt':'Payment',lines=x.rec?[{code:bank,dr:x.amt,cr:0},{code:x.rule.led,dr:0,cr:x.amt}]:[{code:x.rule.led,dr:x.amt,cr:0},{code:bank,dr:0,cr:x.amt}],md=modeOf(x.t.n);
+   S.vouchers.push({id:Date.now()+n,no:nextNo(type),date:d,type,narr:x.t.n+(md?' ['+md+']':''),lines,meta:md?{mode:md,ref:''}:{},status:c.makerChecker?'Pending':'Approved',by:c.maker||'User',at:new Date().toISOString(),br:'',cc:''});n++});
+  audit('Auto-posted '+n+' bank lines');save();toast(n+' posted'+(sk?', '+sk+' skipped (date or ledger)':''));rerender()}});
+const _t=VIEWS.tools;VIEWS.tools=()=>_t()+apCard();
+/* ---------- tab ---------- */
+VIEWS.payroll=view;const iv=TABS.findIndex(t=>t[0]==='vouch');TABS.splice(iv+1,0,['payroll','Payroll']);
+window.MS35={slip,calcAll};
+})();
+
+/* ---- optional PIN lock (screen lock only; data stays in the browser) ---- */
+function PINLOCK(key){
+ const K='apppin_'+key,LS=window.localStorage;
+ const hash=async s=>{try{const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('salt'+key+s));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){let h=5381;for(const c of s+key)h=((h<<5)+h+c.charCodeAt(0))|0;return 'x'+h}};
+ const has=()=>!!LS.getItem(K);
+ function lock(){if(!has()||document.getElementById('pinOv'))return;
+  const o=document.createElement('div');o.id='pinOv';o.style.cssText='position:fixed;inset:0;background:#0d2b45;z-index:99999;display:flex;align-items:center;justify-content:center;color:#fff;font-family:Arial';
+  o.innerHTML='<div style="text-align:center;padding:20px"><div style="font-size:42px">🔒</div><h2 style="margin:6px 0">Enter PIN</h2><input id="pinIn" type="password" inputmode="numeric" autocomplete="off" style="font-size:24px;text-align:center;width:160px;padding:8px;border-radius:8px;border:0"><br><button id="pinGo" style="margin-top:12px;font-size:16px;padding:8px 22px;border:0;border-radius:8px">Unlock</button><div id="pinMsg" style="margin-top:10px;color:#ffcdd2;min-height:20px"></div><small style="opacity:.7">Forgot the PIN? Clear this site’s data in browser settings and restore your backup.</small></div>';
+  document.body.appendChild(o);const go=async()=>{if(await hash(document.getElementById('pinIn').value)===LS.getItem(K))o.remove();else{document.getElementById('pinMsg').textContent='Wrong PIN';document.getElementById('pinIn').value=''}};
+  document.getElementById('pinGo').onclick=go;document.getElementById('pinIn').onkeydown=e=>{if(e.key==='Enter')go()};setTimeout(()=>document.getElementById('pinIn').focus(),50)}
+ let hid=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)hid=Date.now();else if(hid&&Date.now()-hid>120000)lock()});
+ window.PINAPI={has,lock,
+  async set(a,b,cur){if(!/^\d{4,8}$/.test(a))return 'PIN must be 4 to 8 digits';if(a!==b)return 'The two PINs do not match';if(has()&&await hash(cur||'')!==LS.getItem(K))return 'Current PIN is wrong';LS.setItem(K,await hash(a));return ''},
+  async clear(cur){if(await hash(cur||'')!==LS.getItem(K))return 'Current PIN is wrong';LS.removeItem(K);return ''}};
+ window.pinCard=()=>`<div class="card"><h2>PIN lock</h2><p>${has()?'A PIN is set. The app asks for it on opening and after it has been in the background for two minutes.':'Set a 4 to 8 digit PIN so that others cannot open the app on your phone.'}</p>
+ <div class="row2">${has()?'<div><label>Current PIN</label><input id="pnC" type="password" inputmode="numeric"></div>':''}<div><label>New PIN</label><input id="pnA" type="password" inputmode="numeric"></div><div><label>Repeat new PIN</label><input id="pnB" type="password" inputmode="numeric"></div></div>
+ <button class="btn" onclick="pinSet()">${has()?'Change PIN':'Set PIN'}</button> ${has()?'<button class="btn alt" onclick="pinOff()">Remove PIN</button> <button class="btn alt" onclick="PINAPI.lock()">Lock now</button>':''}
+ <div class="note">This is a screen lock for casual privacy. The data itself stays in the browser; keep a backup. If you forget the PIN you must clear the site’s data and restore a backup.</div></div>`;
+ window.pinSet=async()=>{const e=await PINAPI.set(document.getElementById('pnA').value,document.getElementById('pnB').value,(document.getElementById('pnC')||{}).value);if(e)return toast(e,1);toast('PIN saved');rerender()};
+ window.pinOff=async()=>{const e=await PINAPI.clear((document.getElementById('pnC')||{}).value);if(e)return toast(e,1);toast('PIN removed');rerender()};
+ lock()}
+
+/* ===== v1.19.0 MSME: credit/debit notes, recurring entries, godowns and reorder, TDS tracker, e-invoice JSON, overdue interest, owner view, PIN, activity log ===== */
+(function(){
+const g=id=>{const e=document.getElementById(id);return e?e.value:''};
+const ensureLed=(code,name,group)=>{if(!S.ledgers.some(l=>l.code===code))S.ledgers.push({code,name,group,sub:'',od:0,oc:0});return code};
+const ymOf=d=>d.slice(0,7),okDate=d=>d>=S.cfg.fyStart&&d<=S.cfg.fyEnd&&!(S.cfg.lockDate&&d<=S.cfg.lockDate);
+const mkV=(no,date,type,narr,lines,meta)=>({id:Date.now()+Math.floor(Math.random()*1e4),no,date,type,narr,lines,meta:meta||{},status:S.cfg.makerChecker?'Pending':'Approved',by:S.cfg.maker||'User',at:new Date().toISOString(),br:'',cc:''});
+const gstL=t=>S.ledgers.find(l=>l.group==='DUTY'&&(t==='CN'?/output/i:/input/i).test(l.name));
+/* ---------- credit / debit notes ---------- */
+const CN={k:'CN'};
+function cnCard(){const k=CN.k,cn=k==='CN';
+ return `<div class="card"><h2>Credit note / debit note (returns)</h2><div class="note">Credit note: goods or value returned by a customer. Debit note: goods returned to a supplier. GST and stock are reversed.</div><div class="row2">
+ ${field('Note type',`<select onchange="MS36.cnType(this.value)"><option value="CN"${cn?' selected':''}>Credit note (sales return)</option><option value="DN"${cn?'':' selected'}>Debit note (purchase return)</option></select>`)}
+ ${field(cn?'Customer':'Supplier',`<select id="cnP">${lopt([cn?'DEBT':'CRED'])}</select>`)}${field(cn?'Sales ledger':'Purchase ledger',`<select id="cnL">${lopt([cn?'SALES':'PUR'])}</select>`)}
+ ${field('Original invoice / bill no.','<input id="cnR">')}${field('Stock item returned (optional)',`<select id="cnI"><option value="">-</option>${S.items.map(i=>`<option value="${esc(i.sku)}">${esc(i.sku)} ${esc(i.desc)}</option>`).join('')}</select>`)}
+ ${field('Quantity returned','<input id="cnQ" type="number" step="0.001">')}${field('Taxable value ₹','<input id="cnA" type="number" step="0.01">')}${field('GST %',`<input id="cnG" type="number" value="${S.cfg.gstRate}">`)}
+ ${field('Supply',`<select id="cnU"><option value="Intra">Intra-state</option><option value="Inter">Inter-state</option></select>`)}${field('Date',`<input id="cnD" type="date" value="${clampDate(today())}">`)}${field('Reason','<input id="cnN">')}</div><button class="btn" data-act="cnPost">Post note</button></div>`}
+ACT.cnPost=function(){const k=CN.k,cn=k==='CN',c=S.cfg,party=g('cnP'),led=g('cnL'),d=g('cnD'),amt=num(g('cnA')),gst=num(g('cnG')),tax=r2(amt*gst/100),tot=r2(amt+tax),sku=g('cnI'),q=num(g('cnQ'));
+ if(!party||!led)return toast('Select the party and ledger',1);if(!(amt>0))return toast('Enter the taxable value',1);if(!okDate(d))return toast('Date not allowed',1);
+ const gl=gstL(k);if(tax>0&&!gl)return toast('Create a GST '+(cn?'Output':'Input')+' ledger (group Duties & Taxes)',1);
+ const lines=cn?[{code:led,dr:amt,cr:0}].concat(tax>0?[{code:gl.code,dr:tax,cr:0}]:[]).concat([{code:party,dr:0,cr:tot}]):[{code:party,dr:tot,cr:0},{code:led,dr:0,cr:amt}].concat(tax>0?[{code:gl.code,dr:0,cr:tax}]:[]);
+ c.cnn=c.cnn||{CN:0,DN:0};c.cnn[k]++;const no=k+'-'+String(c.cnn[k]).padStart(4,'0');
+ const v=mkV(no,d,'Journal',(cn?'Credit note':'Debit note')+' against '+(g('cnR')||'invoice')+(g('cnN')?' · '+g('cnN'):''),lines,{note:{k,ref:g('cnR'),taxable:amt,tax,gst,sup:g('cnU'),party}});S.vouchers.push(v);
+ let mv=null;if(sku&&q>0){let rate=0;const st=stockCalc().st[sku];if(st&&st.qty>0)rate=st.val/st.qty;else{const it=S.items.find(i=>i.sku===sku);rate=num(it&&it.rate0)}
+  mv={id:v.id,date:d,type:cn?'in':'out',sku,qty:q,rate,ref:no,batch:'',expiry:''};S.moves.push(mv);
+  if(!cn&&!c.negStock){const sk=stockCalc();if(sk.st[sku]&&sk.st[sku].err.length){S.vouchers.pop();S.moves.pop();c.cnn[k]--;return toast('Not enough stock to return',1)}}}
+ audit((cn?'Credit':'Debit')+' note '+no);save();toast('Posted '+no);rerender()};
+/* ---------- recurring entries ---------- */
+const RC=()=>S.rec||(S.rec=[]);
+const recDue=()=>{const ym=ymOf(clampDate(today()));return RC().filter(r=>r.last!==ym&&r.on!==false)};
+function recDate(r){const ym=ymOf(clampDate(today())),[y,m]=ym.split('-').map(Number),dim=new Date(y,m,0).getDate();return ym+'-'+String(Math.min(r.day||1,dim)).padStart(2,'0')}
+function recCard(){const L=RC();return `<div class="card"><h2>Recurring entries</h2><div class="note">Rent, EMI, insurance, subscriptions: set them once, then confirm each month with one tap.</div><div class="row2">
+ ${field('Name','<input id="rcN">')}${field('Kind',`<select id="rcK"><option>Payment</option><option>Receipt</option></select>`)}${field('Bank / cash ledger',`<select id="rcB">${lopt(['CASH'])}</select>`)}${field('Other ledger',`<select id="rcO">${lopt(Object.keys(GROUPS).filter(x=>x!=='CASH'&&x!=='STK'))}</select>`)}${field('Amount ₹','<input id="rcA" type="number" step="0.01">')}${field('Day of month','<input id="rcD" type="number" min="1" max="28" value="5">')}</div><button class="btn alt" data-act="rcAdd">Add</button>
+ ${L.length?`<div class="tw"><table><tr><th>Name</th><th>Kind</th><th class="n">₹</th><th>Day</th><th>Last posted</th><th></th></tr>${L.map((r,i)=>`<tr><td>${esc(r.name)}</td><td>${r.kind}</td><td class="n">${fmt(r.amt)}</td><td>${r.day}</td><td>${r.last||'-'}</td><td><button class="btn sm" data-act="rcPost" data-arg="${i}">Post this month</button> <button class="btn sm alt" data-act="rcDel" data-arg="${i}">×</button></td></tr>`).join('')}</table></div>`:''}</div>`}
+Object.assign(ACT,{
+ rcAdd(){const n=g('rcN').trim(),a=num(g('rcA'));if(!n||!(a>0))return toast('Enter name and amount',1);RC().push({id:Date.now(),name:n,kind:g('rcK'),bank:g('rcB'),oth:g('rcO'),amt:a,day:Math.min(28,Math.max(1,+g('rcD')||1))});save();rerender()},
+ rcDel(i){RC().splice(+i,1);save();rerender()},
+ rcPost(i){const r=RC()[+i];if(!r)return;const ym=ymOf(clampDate(today()));if(r.last===ym&&!confirm('Already posted for this month. Post again?'))return;const d=recDate(r);if(!okDate(d))return toast('Date not allowed',1);
+  const lines=r.kind==='Payment'?[{code:r.oth,dr:r.amt,cr:0},{code:r.bank,dr:0,cr:r.amt}]:[{code:r.bank,dr:r.amt,cr:0},{code:r.oth,dr:0,cr:r.amt}];
+  S.vouchers.push(mkV(nextNo(r.kind),d,r.kind,r.name+' (recurring)',lines));r.last=ym;audit('Recurring '+r.name);save();toast('Posted '+r.name);rerender()}});
+/* ---------- godowns and reorder ---------- */
+const GD=()=>S.gd||(S.gd={list:['Main'],x:[]});
+function gdQty(){const sk=stockCalc().st,o={};S.items.forEach(i=>{const t=sk[i.sku]?sk[i.sku].qty:0,b={};GD().list.forEach(n=>b[n]=0);b[GD().list[0]]=t;o[i.sku]=b});
+ GD().x.forEach(x=>{const b=o[x.sku];if(!b)return;b[x.from]=(b[x.from]||0)-x.qty;b[x.to]=(b[x.to]||0)+x.qty});return o}
+function stockCard(){const sk=stockCalc().st,low=S.items.filter(i=>num(i.reorder)>0&&sk[i.sku]&&sk[i.sku].qty<=num(i.reorder)),G=GD(),Q=gdQty();
+ return `<div class="card"><h2>Reorder alerts</h2>${low.length?`<div class="tw"><table><tr><th>Item</th><th class="n">In stock</th><th class="n">Reorder level</th></tr>${low.map(i=>`<tr><td>${esc(i.sku)} ${esc(i.desc)}</td><td class="n c-bad">${r2(sk[i.sku].qty)} ${esc(i.uom)}</td><td class="n">${i.reorder}</td></tr>`).join('')}</table></div>`:'<div class="note ok">No item is at or below its reorder level.</div>'}</div>
+ <div class="card"><h2>Godowns and stock transfer</h2><div class="note">Moves stock between places for your own tracking. It does not change the books. Total stock in a godown = what you have moved there.</div>
+ <div class="row2">${field('New godown name','<input id="gdN">')}</div><button class="btn alt" data-act="gdAdd">Add godown</button>
+ ${G.list.length>1?`<div class="row2">${field('Item',`<select id="gdI">${S.items.map(i=>`<option value="${esc(i.sku)}">${esc(i.sku)} ${esc(i.desc)}</option>`).join('')}</select>`)}${field('Quantity','<input id="gdQ" type="number" step="0.001">')}${field('From',`<select id="gdF">${G.list.map(n=>`<option>${esc(n)}</option>`).join('')}</select>`)}${field('To',`<select id="gdT">${G.list.map(n=>`<option>${esc(n)}</option>`).join('')}</select>`)}</div><button class="btn" data-act="gdMove">Transfer</button>
+ <div class="tw"><table><tr><th>Item</th>${G.list.map(n=>`<th class="n">${esc(n)}</th>`).join('')}</tr>${S.items.map(i=>`<tr><td>${esc(i.sku)}</td>${G.list.map(n=>`<td class="n">${r2(Q[i.sku][n]||0)}</td>`).join('')}</tr>`).join('')}</table></div>`:''}</div>`}
+Object.assign(ACT,{gdAdd(){const n=g('gdN').trim();if(!n||GD().list.includes(n))return toast('Enter a new name',1);GD().list.push(n);save();rerender()},
+ gdMove(){const q=num(g('gdQ'));if(!(q>0)||g('gdF')===g('gdT'))return toast('Enter quantity and two different godowns',1);GD().x.push({date:today(),sku:g('gdI'),qty:q,from:g('gdF'),to:g('gdT')});save();toast('Transferred');rerender()}});
+/* ---------- TDS / TCS tracker ---------- */
+const SEC=[['194C Contractor',1],['194C Contractor (company)',2],['194J Professional',10],['194H Commission',5],['194I Rent (building)',10],['194I Rent (plant)',2],['194Q Purchase of goods',0.1],['194A Interest',10],['192 Salary',0],['206C TCS',1]];
+const TD=()=>S.tdsT||(S.tdsT=[]);
+const dueOf=d=>{const[y,m]=d.split('-').map(Number);return m===3?y+'-04-30':new Date(Date.UTC(y,m,7)).toISOString().slice(0,10)};
+function tdsCard(){const L=TD(),t=clampDate(today()),open=L.filter(x=>!x.dep),od=open.filter(x=>dueOf(x.date)<t);
+ return `<div class="card"><h2>TDS / TCS tracker</h2><div class="row2">${field('Date deducted',`<input id="tdD" type="date" value="${t}">`)}${field('Party','<input id="tdP">')}${field('Section',`<select id="tdS" onchange="MS36.tdRate()">${SEC.map(s=>`<option value="${s[1]}">${s[0]}</option>`).join('')}</select>`)}${field('Amount on which tax applies ₹','<input id="tdB" type="number" step="0.01">')}${field('Rate %',`<input id="tdR" type="number" step="0.01" value="${SEC[0][1]}">`)}</div><button class="btn alt" data-act="tdAdd">Add entry</button>
+ <div class="grid"><div class="kpi"><span>Not yet deposited ₹</span><b>${fmt(open.reduce((a,x)=>a+x.amt,0))}</b></div><div class="kpi"><span>Overdue entries</span><b class="${od.length?'c-bad':'c-ok'}">${od.length}</b></div></div>
+ ${L.length?`<div class="tw"><table><tr><th>Date</th><th>Party</th><th>Section</th><th class="n">Tax ₹</th><th>Due</th><th>Challan</th><th></th></tr>${L.slice().reverse().map(x=>{const i=L.indexOf(x);return `<tr><td>${dd(x.date)}</td><td>${esc(x.party)}</td><td>${esc(x.sec)}</td><td class="n">${fmt(x.amt)}</td><td class="${!x.dep&&dueOf(x.date)<t?'c-bad':''}">${dd(dueOf(x.date))}</td><td>${x.dep?esc(x.chal||'')+' '+dd(x.depDate):'<input id="tdC'+i+'" placeholder="challan no." style="width:90px">'}</td><td>${x.dep?'':`<button class="btn sm" data-act="tdDep" data-arg="${i}">Deposited</button> `}<button class="btn sm alt" data-act="tdDel" data-arg="${i}">×</button></td></tr>`}).join('')}</table></div>`:''}
+ <div class="note">Due date: 7th of the next month (30 April for March). Check the current rates and due dates with your accountant.</div></div>`}
+Object.assign(ACT,{tdAdd(){const b=num(g('tdB')),r=num(g('tdR')),p=g('tdP').trim();if(!p||!(b>0))return toast('Enter party and amount',1);const sel=document.getElementById('tdS');TD().push({id:Date.now(),date:g('tdD'),party:p,sec:sel.options[sel.selectedIndex].text,base:b,rate:r,amt:r2(b*r/100)});save();rerender()},
+ tdDep(i){const x=TD()[+i];x.dep=true;x.chal=g('tdC'+i);x.depDate=clampDate(today());save();rerender()},tdDel(i){TD().splice(+i,1);save();rerender()}});
+/* ---------- e-invoice JSON ---------- */
+const UQC={KG:'KGS',KGS:'KGS',NOS:'NOS',PCS:'PCS',MTR:'MTR',LTR:'LTR',BOX:'BOX',SET:'SET',TON:'TON'};
+function einvCard(){const L=S.vouchers.filter(v=>v.type==='Sales'&&v.meta&&v.meta.lines).slice(-20).reverse();if(!L.length)return'';
+ return `<div class="card"><h2>e-Invoice JSON (draft)</h2><div class="note">Creates a JSON file in the common e-invoice layout for a multi-item sales invoice. Upload it on the e-invoice portal and check it there; this app does not connect to any portal.</div><div class="row2">
+ ${field('Invoice',`<select id="eiV">${L.map(v=>`<option value="${v.id}">${esc(v.no)} · ${fmt(v.meta.total)}</option>`).join('')}</select>`)}${field('Buyer GSTIN','<input id="eiG">')}${field('Buyer address','<input id="eiA">')}${field('Buyer PIN','<input id="eiP">')}${field('Seller PIN','<input id="eiS">')}</div><button class="btn" data-act="eiMake">Download JSON</button></div>`}
+ACT.eiMake=function(){const v=S.vouchers.find(x=>x.id==g('eiV'));if(!v)return;const c=S.cfg,m=v.meta,gs=g('eiG').trim().toUpperCase(),sg=(c.gstin||'').toUpperCase();
+ if(!/^\d{2}[A-Z0-9]{13}$/.test(gs)||!/^\d{2}[A-Z0-9]{13}$/.test(sg))return toast('Buyer and seller GSTIN (15 characters) are needed; seller GSTIN is in Setup',1);
+ const inter=m.sup==='Inter',n=x=>r2(x),buyer=(S.ledgers.find(l=>l.code===m.party)||{}).name||'';
+ const dt=v.date.slice(8)+'/'+v.date.slice(5,7)+'/'+v.date.slice(0,4);
+ const J={Version:'1.1',TranDtls:{TaxSch:'GST',SupTyp:'B2B',RegRev:'N',IgstOnIntra:'N'},DocDtls:{Typ:'INV',No:v.no,Dt:dt},
+  SellerDtls:{Gstin:sg,LglNm:c.name,Addr1:(c.address||'').slice(0,100),Loc:(c.address||'').slice(0,50),Pin:+g('eiS')||0,Stcd:sg.slice(0,2)},
+  BuyerDtls:{Gstin:gs,LglNm:buyer,Pos:gs.slice(0,2),Addr1:g('eiA').slice(0,100),Loc:g('eiA').slice(0,50),Pin:+g('eiP')||0,Stcd:gs.slice(0,2)},
+  ItemList:m.lines.map((l,i)=>({SlNo:String(i+1),PrdDesc:l.desc||l.sku,IsServc:'N',HsnCd:l.hsn||'',Qty:l.qty,Unit:UQC[String(l.uom).toUpperCase()]||'OTH',UnitPrice:n(l.rate),TotAmt:n(l.amt),AssAmt:n(l.amt),GstRt:l.gst,IgstAmt:inter?n(l.tax):0,CgstAmt:inter?0:n(l.tax/2),SgstAmt:inter?0:n(l.tax/2),TotItemVal:n(l.amt+l.tax)})),
+  ValDtls:{AssVal:n(m.taxable),CgstVal:inter?0:n(m.tax/2),SgstVal:inter?0:n(m.tax/2),IgstVal:inter?n(m.tax):0,TotInvVal:n(m.total)}};
+ download('EInvoice_'+v.no+'.json',JSON.stringify([J],null,1));toast('JSON downloaded'+(m.total>=50000?'. Invoice is ₹50,000 or more: an e-way bill may be needed for movement of goods.':''))};
+/* ---------- overdue interest ---------- */
+function intCard(){const days=num(S.intDays||30),rate=num(S.intRate||18),rows=ageing(books(),clampDate(today())).rows.filter(r=>r.age>days&&r.no.indexOf('Unreconciled')<0);
+ const tot=rows.reduce((a,r)=>a+r.amt*rate/100*(r.age-days)/365,0);
+ return `<div class="card"><h2>Interest on overdue customer bills</h2><div class="row2">${field('Credit period (days)',`<input type="number" value="${days}" onchange="S.intDays=+this.value;save();rerender()">`)}${field('Interest % a year',`<input type="number" value="${rate}" onchange="S.intRate=+this.value;save();rerender()">`)}</div>
+ ${rows.length?`<div class="tw"><table><tr><th>Customer</th><th>Bill</th><th class="n">Days late</th><th class="n">Amount ₹</th><th class="n">Interest ₹</th><th></th></tr>${rows.map(r=>{const it=r2(r.amt*rate/100*(r.age-days)/365),ph=((S.phones||{})[r.code]||'').replace(/\D/g,''),msg=encodeURIComponent('Dear '+r.party+', bill '+r.no+' of Rs '+fmt(r.amt)+' is overdue by '+(r.age-days)+' days. Interest at '+rate+'% comes to Rs '+fmt(it)+'. Please pay at the earliest. '+(S.cfg.name||''));return `<tr><td>${esc(r.party)}</td><td>${esc(r.no)}</td><td class="n">${r.age-days}</td><td class="n">${fmt(r.amt)}</td><td class="n">${fmt(it)}</td><td>${ph?`<a class="btn sm" target="_blank" href="https://wa.me/${ph.length===10?'91'+ph:ph}?text=${msg}">WhatsApp</a>`:''}</td></tr>`}).join('')}<tr class="tot"><td colspan=4>Total claimable</td><td class="n">${fmt(tot)}</td><td></td></tr></table></div>`:'<div class="note ok">No bill is beyond the credit period.</div>'}
+ <div class="note">This only calculates and sends a reminder. Charge interest only if it was agreed with the customer.</div></div>`}
+/* ---------- owner view ---------- */
+function ownerCard(){const t=clampDate(today()),ms=[];let [y,m]=t.split('-').map(Number);for(let i=5;i>=0;i--){let yy=y,mm=m-i;while(mm<1){mm+=12;yy--}ms.push(yy+'-'+String(mm).padStart(2,'0'))}
+ const b=books(),o=ms.map(k=>({k,s:0,c:0,e:0}));
+ AV().forEach(v=>{const x=o.find(z=>z.k===v.date.slice(0,7));if(!x)return;if(v.type==='Sales'&&v.meta)x.s+=v.meta.taxable||0;
+  if(v.type==='Receipt')x.c+=v.lines.reduce((a,l)=>a+l.dr,0);
+  if(v.type==='Payment'){v.lines.forEach(l=>{const gr=(S.ledgers.find(z=>z.code===l.code)||{}).group;if(l.dr>0&&['DEXP','IEXP','FIN','PUR','DEP'].includes(gr))x.e+=l.dr})}});
+ o.forEach(x=>{if(x.c)x.c=r2(x.c)});
+ const mx=Math.max(1,...o.map(x=>Math.max(x.s,x.c,x.e))),W=330,H=110,bw=9;
+ const bars=o.map((x,i)=>{const bx=14+i*52;return [[x.s,'#1565c0'],[x.c,'#2e7d32'],[x.e,'#c62828']].map((a,j)=>`<rect x="${bx+j*(bw+1)}" y="${H-14-a[0]/mx*(H-26)}" width="${bw}" height="${a[0]/mx*(H-26)}" fill="${a[1]}"/>`).join('')+`<text x="${bx}" y="${H-2}" font-size="8">${x.k.slice(5)}</text>`}).join('');
+ return `<div class="card"><h2>Owner view</h2><div class="grid"><div class="kpi"><span>Money in hand (cash + bank)</span><b>₹ ${fmt(b.cash)}</b></div><div class="kpi"><span>Customers owe you</span><b>₹ ${fmt(b.debt)}</b></div><div class="kpi"><span>You owe suppliers</span><b>₹ ${fmt(b.cred)}</b></div></div>
+ <svg viewBox="0 0 ${W} ${H}" width="100%" style="max-width:420px">${bars}</svg><div><small><span style="color:#1565c0">■</span> Sales &nbsp;<span style="color:#2e7d32">■</span> Money received &nbsp;<span style="color:#c62828">■</span> Expenses paid (last 6 months)</small></div></div>`}
+/* ---------- activity log ---------- */
+function logCard(){const L=(S.audit||[]).slice(-100).reverse();return `<div class="card"><h2>Activity log</h2><div class="tw"><table><tr><th>When</th><th>What</th></tr>${L.map(a=>`<tr><td>${esc(a.t.slice(0,16).replace('T',' '))}</td><td>${esc(a.m)}</td></tr>`).join('')}</table></div><div class="note">Last 100 actions on this device.</div></div>`}
+/* ---------- wiring ---------- */
+const _v=VIEWS.vouch;VIEWS.vouch=()=>_v()+cnCard()+recCard()+einvCard();
+const _s=VIEWS.stock;VIEWS.stock=()=>_s()+stockCard();
+const _c=VIEWS.comp;VIEWS.comp=()=>_c()+tdsCard()+intCard();
+const _d=VIEWS.dash;VIEWS.dash=()=>{const due=recDue(),sk=stockCalc().st,low=S.items.filter(i=>num(i.reorder)>0&&sk[i.sku]&&sk[i.sku].qty<=num(i.reorder));
+ const a=(due.length||low.length)?`<div class="card"><h2>To do today</h2>${due.length?`<div class="note bad">Recurring entries due this month: ${due.map(r=>esc(r.name)).join(', ')} <button class="btn sm" data-tab="vouch">Open Vouchers</button></div>`:''}${low.length?`<div class="note bad">Low stock: ${low.slice(0,5).map(i=>esc(i.sku)).join(', ')}${low.length>5?' and more':''} <button class="btn sm" data-tab="stock">Open Stock</button></div>`:''}</div>`:'';
+ return a+ownerCard()+_d()};
+const _u=VIEWS.setup;VIEWS.setup=()=>_u()+window.pinCard()+logCard();
+window.MS36={cnType(k){CN.k=k;rerender()},tdRate(){const s=document.getElementById('tdS');document.getElementById('tdR').value=s.value},recDue,gdQty,dueOf};
+})();
+
+PINLOCK('msme');
+
+
+/* ===== Google Drive auto-backup (shared by both apps). Needs the user's own OAuth Client ID. ===== */
+window.DRVMAKE=function(o){
+const K=o.key+'_drive',$=id=>document.getElementById(id);
+let cfg={cid:'',auto:true,last:'',fid:'',msg:''};try{Object.assign(cfg,JSON.parse(localStorage.getItem(K)||'{}'))}catch(e){}
+let tok=null,tokExp=0,gis=null,busy=false;
+const sv=()=>{try{localStorage.setItem(K,JSON.stringify(cfg))}catch(e){}};
+const say=(m,bad)=>{cfg.msg=m;sv();try{o.toast(m,bad?1:0)}catch(e){}if(o.rerender)o.rerender()};
+function loadGIS(){if(gis)return gis;gis=new Promise((res,rej)=>{if(window.google&&google.accounts&&google.accounts.oauth2)return res();const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.async=true;s.onload=()=>res();s.onerror=()=>{gis=null;rej(new Error('Could not reach Google. Check the internet connection.'))};document.head.appendChild(s)});return gis}
+async function token(interactive){
+ if(tok&&Date.now()<tokExp-60000)return tok;
+ if(!cfg.cid)throw new Error('Enter your Google Client ID first.');
+ await loadGIS();
+ return new Promise((res,rej)=>{const c=google.accounts.oauth2.initTokenClient({client_id:cfg.cid.trim(),scope:'https://www.googleapis.com/auth/drive.file',callback:r=>{if(r&&r.access_token){tok=r.access_token;tokExp=Date.now()+(r.expires_in||3600)*1000;res(tok)}else rej(new Error((r&&(r.error_description||r.error))||'Sign-in failed'))},error_callback:e=>rej(new Error(e&&e.type==='popup_closed'?'Sign-in window closed':(e&&e.message)||'Sign-in needed'))});c.requestAccessToken({prompt:interactive?'consent':''})})}
+async function api(url,opt,interactive){const t=await token(interactive);opt=opt||{};opt.headers=Object.assign({Authorization:'Bearer '+t},opt.headers||{});const r=await fetch(url,opt);if(r.status===401){tok=null;throw new Error('Google sign-in expired. Tap Back up now to sign in again.')}if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(e){}throw new Error('Drive said: '+(m||r.status))}return r}
+const FN=()=>o.file();
+async function find(interactive){if(cfg.fid)return cfg.fid;const q=encodeURIComponent("name='"+FN()+"' and trashed=false");const r=await api('https://www.googleapis.com/drive/v3/files?q='+q+'&fields=files(id,modifiedTime)&orderBy=modifiedTime desc',null,interactive);const j=await r.json();if(j.files&&j.files.length){cfg.fid=j.files[0].id;sv();return cfg.fid}return ''}
+async function upload(interactive){
+ if(busy)return;busy=true;
+ try{const body=o.get(),id=await find(interactive),meta={name:FN(),mimeType:'application/json'},b='----drv'+Date.now();
+  const data='--'+b+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n'+JSON.stringify(id?{name:FN()}:meta)+'\r\n--'+b+'\r\nContent-Type: application/json\r\n\r\n'+body+'\r\n--'+b+'--';
+  const url=id?'https://www.googleapis.com/upload/drive/v3/files/'+id+'?uploadType=multipart&fields=id':'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id';
+  const r=await api(url,{method:id?'PATCH':'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body:data},interactive);
+  const j=await r.json();cfg.fid=j.id||cfg.fid;cfg.last=new Date().toISOString();cfg.msg='Backed up to Google Drive at '+new Date().toLocaleString();sv();hideBar();if(o.rerender)o.rerender();if(interactive)o.toast('Backed up to Google Drive')}
+ finally{busy=false}}
+async function restore(){
+ const id=await find(true);if(!id)throw new Error('No backup file found in your Drive for this app.');
+ const r=await api('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',null,true);const t=await r.text();
+ if(!confirm('Replace everything on this device with the backup from Google Drive?'))return;
+ o.apply(t);cfg.msg='Restored from Google Drive';sv()}
+function bar(){let b=$('drvBar');if(b)return b;b=document.createElement('div');b.id='drvBar';b.style.cssText='position:fixed;left:8px;right:8px;bottom:8px;z-index:9998;background:#14213d;color:#fff;padding:10px 12px;border-radius:10px;font:14px system-ui;display:flex;gap:10px;align-items:center;box-shadow:0 2px 10px #0006';b.innerHTML='<span style="flex:1">Backup to Google Drive is due.</span><button id="drvGo" style="padding:8px 12px;border:0;border-radius:8px;background:#f4b400;font-weight:700">Back up now</button><button id="drvX" style="padding:8px;border:0;background:none;color:#fff;font-size:18px">×</button>';document.body.appendChild(b);$('drvGo').onclick=()=>{upload(true).catch(e=>say(e.message,1))};$('drvX').onclick=hideBar;return b}
+function hideBar(){const b=$('drvBar');if(b)b.remove()}
+const DUE=20*3600*1000;
+function due(){return cfg.cid&&cfg.auto&&(!cfg.last||Date.now()-new Date(cfg.last)>DUE)}
+async function check(){if(!due()||busy||!navigator.onLine)return;try{await upload(false);}catch(e){bar()}}
+setTimeout(check,8000);setInterval(check,30*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)check()});
+const X={cfg:()=>cfg,due,check,upload:()=>upload(true),restore,
+ save(){const v=($('drvCid')||{}).value||'';cfg.cid=v.trim();cfg.auto=$('drvAuto')?$('drvAuto').checked:true;tok=null;sv();say(cfg.cid?'Saved. Now tap Back up now to sign in once.':'Client ID cleared')},
+ card(){const last=cfg.last?new Date(cfg.last).toLocaleString():'never';
+  return `<div class="card noprint" id="drvCard"><h2>Automatic backup to Google Drive</h2><div class="note ${due()?'bad':'ok'}">Last Drive backup: <b>${last}</b>${cfg.cid?'':' · not set up yet'}</div>
+  <p>The app saves one backup file in <b>your own</b> Google Drive (only the file this app creates; it cannot see your other files). Once set up it backs up by itself about once a day when you open the app and are online.</p>
+  <div class="row2"><label>Google Client ID<input id="drvCid" value="${(cfg.cid||'').replace(/"/g,'&quot;')}" placeholder="xxxx.apps.googleusercontent.com"></label><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="drvAuto" ${cfg.auto?'checked':''}> Back up automatically</label></div>
+  <button class="btn" onclick="DRV_${o.key}.save()">Save settings</button> <button class="btn" onclick="DRV_${o.key}.upload().catch(e=>alert(e.message))">Back up now</button> <button class="btn alt" onclick="DRV_${o.key}.restore().catch(e=>alert(e.message))">Restore from Drive</button>
+  ${cfg.msg?`<div class="note">${cfg.msg.replace(/</g,'&lt;')}</div>`:''}
+  <details><summary><b>One-time setup (about 5 minutes)</b></summary><ol><li>Open console.cloud.google.com and create a project.</li><li>APIs &amp; Services → Library → enable <b>Google Drive API</b>.</li><li>OAuth consent screen → External → add your own Gmail as a test user.</li><li>Credentials → Create credentials → OAuth client ID → <b>Web application</b>. Under Authorised JavaScript origins add <b>${location.origin}</b>.</li><li>Copy the Client ID, paste it above, tap Save, then Back up now and allow access.</li></ol><div class="note">The backup holds your full data and is not password-protected. Keep your Google account secure. Because the app is in testing mode, Google may ask you to sign in again every 7 days; the app will then show a "Back up now" bar.</div></details></div>`}};
+window['DRV_'+o.key]=X;return X};
+
+/* ===== One-tap import of a file shared from WhatsApp (installed app, Android) + smart file picker ===== */
+window.SHAREMAKE=function(route){
+const X={async take(){try{if(!/[?&]shared=1/.test(location.search))return;history.replaceState(null,'',location.pathname);const c=await caches.open('share-tmp'),u=new URL('shared-file',location.href).href,r=await c.match(u);if(!r)return;const b=await r.blob(),n=decodeURIComponent(r.headers.get('x-name')||'shared-file');await c.delete(u);await route(new File([b],n,{type:b.type}),true)}catch(e){try{window.toast('Could not open the shared file',1)}catch(_){}}},
+ pick(el){const f=el.files&&el.files[0];el.value='';if(f)return route(f,false)}};
+window.addEventListener('load',()=>setTimeout(X.take,1200));return X};
+
+/* ===== v1.21.0 MSME: Google Drive auto-backup, barcode scanning, one-tap WhatsApp/shared file import ===== */
+(function(){
+const DR=DRVMAKE({key:'msme',file:()=>'MSMEBooks_autobackup.json',get:()=>JSON.stringify(S),apply:t=>{try{const d=JSON.parse(t);if(d.v!==1||!d.ledgers)throw 0;S=migrate(d);audit('Restored from Google Drive');save();toast('Restored from Google Drive');render()}catch(e){toast('The Drive file is not a valid backup',1)}},toast,rerender:()=>{if(tab==='setup')rerender()}});
+/* ---- barcode ---- */
+let strm=null,rafId=0;
+function stop(){if(rafId)cancelAnimationFrame(rafId);rafId=0;if(strm){strm.getTracks().forEach(t=>t.stop());strm=null}const o=document.getElementById('bcOv');if(o)o.remove()}
+function scan(cb){
+ stop();const o=document.createElement('div');o.id='bcOv';o.style.cssText='position:fixed;inset:0;z-index:9999;background:#000e;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;color:#fff;font:15px system-ui';
+ o.innerHTML='<video id="bcVid" playsinline muted style="width:100%;max-width:420px;border-radius:12px;background:#000;display:none"></video><div id="bcMsg">Point the camera at the barcode</div><div style="display:flex;gap:6px;width:100%;max-width:420px"><input id="bcTxt" placeholder="Or type / scan with a scanner gun, then Enter" style="flex:1;padding:10px;border-radius:8px;border:0" inputmode="text" autocomplete="off"><button id="bcOk" style="padding:10px 14px;border:0;border-radius:8px;background:#f4b400;font-weight:700">OK</button></div><button id="bcX" style="padding:10px 18px;border:0;border-radius:8px">Close</button>';
+ document.body.appendChild(o);const t=document.getElementById('bcTxt');const done=v=>{v=String(v||'').trim();if(!v)return;stop();cb(v)};
+ t.focus();t.onkeydown=e=>{if(e.key==='Enter')done(t.value)};document.getElementById('bcOk').onclick=()=>done(t.value);document.getElementById('bcX').onclick=stop;
+ if(!('BarcodeDetector' in window)||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){document.getElementById('bcMsg').textContent='Camera scanning is not supported in this browser. Type the code or use a scanner gun.';return}
+ navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(s=>{strm=s;const v=document.getElementById('bcVid');if(!v){s.getTracks().forEach(x=>x.stop());return}v.style.display='block';v.srcObject=s;v.play();
+  const det=new BarcodeDetector();const loop=async()=>{if(!strm)return;try{const r=await det.detect(v);if(r&&r.length){done(r[0].rawValue);return}}catch(e){}rafId=requestAnimationFrame(loop)};loop()}).catch(()=>{const m=document.getElementById('bcMsg');if(m)m.textContent='Camera permission was not given. Type the code instead.'})}
+const byCode=c=>S.items.find(i=>String(i.barcode||'').trim()===c)||S.items.find(i=>i.sku===c);
+function addToInvoice(c){const it=byCode(c);if(!it){toast('No item with barcode '+c+'. Assign it in Stock → Barcodes.',1);return}
+ let row=-1;for(let i=0;i<30;i++){const s=document.getElementById('miS'+i);if(!s)break;if(s.value===it.sku){row=i;break}}
+ if(row<0)for(let i=0;i<30;i++){const s=document.getElementById('miS'+i);if(!s)break;if(!s.value){row=i;s.value=it.sku;break}}
+ if(row<0){toast('All invoice lines are full',1);return}
+ const q=document.getElementById('miQ'+row);q.value=(num(q.value)||0)+1;MS34.pick(row);toast(it.desc+' added (qty '+q.value+')')}
+function scanCard(){return `<div class="card noprint"><h2>Scan items into this invoice</h2><button class="btn" onclick="BC.invScan()">📷 Scan barcode</button> <input id="bcIn" placeholder="or type / use scanner gun, press Enter" style="max-width:260px" onkeydown="if(event.key==='Enter'){BC.add(this.value);this.value=''}"><div class="note">Each scan adds one unit of the item to the next empty line, or +1 if the item is already there. Assign barcodes in Stock → Barcodes.</div></div>`}
+function stockCard(){const rows=S.items.map((i,k)=>`<tr><td>${esc(i.sku)}</td><td>${esc(i.desc)}</td><td><input value="${esc(i.barcode||'')}" style="width:140px" onchange="BC.set(${k},this.value)"></td><td><button class="btn sm" onclick="BC.scanFor(${k})">📷</button></td></tr>`).join('');
+ return `<div class="card noprint"><h2>Barcodes</h2><p>Give each item the barcode printed on its pack, or tap 📷 to scan it. Then scanning works in the invoice and in the finder below.</p><button class="btn" onclick="BC.find()">📷 Find an item by scanning</button><div class="tw"><table><tr><th>SKU</th><th>Item</th><th>Barcode</th><th></th></tr>${rows||'<tr><td colspan="4">No stock items yet.</td></tr>'}</table></div></div>`}
+window.BC={scan,set(k,v){v=v.trim();if(v&&S.items.some((i,j)=>j!==k&&String(i.barcode||'')===v)){toast('That barcode is already used by another item',1);rerender();return}S.items[k].barcode=v;save()},
+ scanFor(k){scan(c=>{BC.set(k,c);rerender()})},invScan(){scan(addToInvoice)},add(c){c=String(c||'').trim();if(c)addToInvoice(c)},
+ find(){scan(c=>{const it=byCode(c);if(!it){toast('No item with barcode '+c,1);return}const sk=stockCalc?stockCalc(S):null;let q='';try{const s=(sk||books().sk).st[it.sku];q=' · stock '+fmt(s.qty)+' '+it.uom+' · value ₹'+fmt(s.val)}catch(e){}alert(it.sku+' - '+it.desc+q)})}};
+const _s=VIEWS.stock;VIEWS.stock=()=>_s()+stockCard();
+const _i=VIEWS.vouch;VIEWS.vouch=()=>{const h=_i(),i=h.indexOf('id="miCard"');if(i<0)return h;const j=h.lastIndexOf('<div class="card"',i);return h.slice(0,j)+scanCard()+h.slice(j)};
+const _g=VIEWS.setup;VIEWS.setup=()=>_g()+DR.card();
+/* ---- one-tap import of a shared / chosen file ---- */
+async function route(f,shared){
+ const n=(f.name||'').toLowerCase();
+ try{
+  if(/\.json$/.test(n)||f.type==='application/json'){const d=JSON.parse(await f.text());
+   if(d&&d.v===1&&d.ledgers){if(!confirm('This is a full backup file. Replace ALL data on this device with it?'))return;S=migrate(d);audit('Backup restored from shared file');save();toast('Backup restored');render();return}
+   toast('This JSON file is not an MSME Books backup',1);return}
+  if(/\.(xlsx|csv|tsv|txt)$/.test(n)){const t=await FX.read(f),head=t.rows.slice(0,8).map(r=>r.join(' ')).join(' ').toLowerCase();
+   const isStm=/debit|credit|withdraw|deposit|balance/.test(head),isCon=/mobile|phone|whatsapp/.test(head);
+   const kind=isStm&&!isCon?'stmt':isCon&&!isStm?'contacts':(confirm('Import "'+f.name+'" as a BANK STATEMENT?\nOK = bank statement, Cancel = contact list')?'stmt':'contacts');
+   ACT.t13go('imp');await impFile({files:[f],value:''},kind);toast(kind==='stmt'?'Bank statement read':'Contacts read');return}
+  toast('Unsupported file. Share a backup .json, or an Excel/CSV bank statement or contact list.',1)}catch(e){toast('Could not read this file',1)}}
+const SH=SHAREMAKE(route);window.SHIMP=SH;
+const _t=VIEWS.tools;if(_t)VIEWS.tools=()=>_t()+`<div class="card noprint"><h2>One-tap import (any file)</h2><p>Pick a file you received on WhatsApp, email or Drive. The app recognises it: a backup file, a bank statement or a contact list.</p><label class="btn" style="display:inline-block">Choose file<input type="file" accept=".json,.csv,.xlsx,.tsv,.txt" style="display:none" onchange="SHIMP.pick(this)"></label><div class="note">On an Android phone with the app installed to the Home screen, you can also tap Share on the file in WhatsApp and choose this app.</div></div>`;
+})();
+
+/* ===== v1.20.0 MSME: grouped menu, rates-checked card, backup verification, plainer voucher names ===== */
+(function(){
+const RATES_DATE='2026-12-10';
+const ORDER=[['dash','Daily work'],['vouch'],['payroll'],['inv'],['ledgers'],['stock'],['assets'],['photos'],['reports','Reports & compliance'],['comp'],['cash'],['bud'],['health'],['health2'],['tools','Smart tools'],['remq'],['dp','Bank & lender'],['ststmt'],['ready'],['docs'],['pack'],['setup','Setup'],['biz'],['guide','Help']];
+const ids=ORDER.map(o=>o[0]),rest=TABS.filter(t=>!ids.includes(t[0])),by={};TABS.forEach(t=>by[t[0]]=t);
+const nt=ORDER.filter(o=>by[o[0]]).map(o=>by[o[0]]);TABS.length=0;nt.concat(rest).forEach(t=>TABS.push(t));
+Object.keys(NAVH).forEach(k=>delete NAVH[k]);ORDER.forEach(o=>{if(o[1]&&by[o[0]])NAVH[o[0]]=o[1]});
+const _v=VIEWS.vouch;VIEWS.vouch=()=>_v().replace(/<option( selected)?>Contra<\/option>/g,'<option value="Contra"$1>Contra (cash to bank)</option>').replace(/<option( selected)?>Journal<\/option>/g,'<option value="Journal"$1>Journal (adjustment)</option>');
+function ratesCard(){const old=Math.round((new Date(today())-new Date(RATES_DATE))/864e5)>180;
+ return `<div class="card"><h2>Rates and limits used by this app</h2><div class="note ${old?'bad':'ok'}">Checked on ${RATES_DATE}.${old?' More than six months ago: please confirm the rates below with your accountant.':''}</div>
+ <div class="tw"><table><tr><th>Item</th><th>Value used</th></tr><tr><td>Default GST rate</td><td>${S.cfg.gstRate}% (change in Setup)</td></tr><tr><td>PF</td><td>12% employee and 12% employer on basic up to ₹15,000</td></tr><tr><td>ESI</td><td>0.75% employee, 3.25% employer, gross up to ₹21,000</td></tr><tr><td>TDS / TCS deposit due</td><td>7th of next month; 30 April for March</td></tr><tr><td>e-way bill reminder</td><td>Invoice value ₹50,000 or more</td></tr><tr><td>Overdue interest default</td><td>18% a year after 30 days (change on the GST tab)</td></tr></table></div></div>`}
+function verifyCard(){const lb=localStorage.getItem('msmebooks_lastbackup');
+ return `<div class="card"><h2>Backup and check</h2><p>Last backup: <b>${lb?new Date(+lb||lb).toLocaleDateString('en-IN'):'never'}</b>.</p><button class="btn" data-act="backup">Download backup now</button>
+ <div style="margin-top:8px"><label class="btn alt" style="display:inline-block">Check a backup file<input type="file" accept=".json" style="display:none" onchange="MS38.verify(this)"></label></div><div id="vrOut"></div>
+ <div class="note">Checking reads the file and reports what it holds without changing your data. Do this after taking a backup, before you rely on it.</div></div>`}
+function verify(el){const f=el.files[0];if(!f)return;el.value='';const rd=new FileReader();rd.onload=()=>{const o=document.getElementById('vrOut');let h;
+ try{const d=JSON.parse(rd.result);if(!d.cfg||!Array.isArray(d.ledgers)||!Array.isArray(d.vouchers))throw new Error('This is not an MSME Books backup');
+  let bad=0;d.vouchers.forEach(v=>{const dr=(v.lines||[]).reduce((a,l)=>a+(+l.dr||0),0),cr=(v.lines||[]).reduce((a,l)=>a+(+l.cr||0),0);if(Math.abs(dr-cr)>0.01)bad++});
+  const codes=new Set(d.ledgers.map(l=>l.code)),miss=d.vouchers.filter(v=>(v.lines||[]).some(l=>!codes.has(l.code)&&!/^STK-/.test(l.code))).length;
+  h=`<div class="note ${bad||miss?'bad':'ok'}">${bad||miss?'File reads, but has problems: ':'File is sound. '}Business: ${esc(d.cfg.name||'-')} · ${d.ledgers.length} ledgers · ${d.vouchers.length} vouchers · ${(d.items||[]).length} stock items · year ${d.cfg.fyStart} to ${d.cfg.fyEnd}.${bad?' '+bad+' unbalanced voucher(s).':''}${miss?' '+miss+' voucher(s) use missing ledgers.':''}</div>`}
+ catch(e){h=`<div class="note bad">Cannot use this file: ${esc(e.message)}</div>`}o.innerHTML=h};rd.readAsText(f)}
+const _s=VIEWS.setup;VIEWS.setup=()=>_s()+verifyCard()+ratesCard();
+window.MS38={verify,ORDER};
+})();
+
 /* ===== Shared language layer: English / हिन्दी / ਪੰਜਾਬੀ ===== */
 (function(){
 const LANGS=[['en','English'],['hi','हिन्दी'],['pa','ਪੰਜਾਬੀ']];
@@ -2390,29 +3026,30 @@ kb:[
 I18N.PACK=P;
 })();
 
-/* ===== MSME Books: help content ===== */
+/* =='TDS / TCS tracker: record each deduction, see the due date, and mark it deposited with the challan number.','Interest on overdue customer bills: shows bills beyond the credit period with interest and a WhatsApp reminder.','Auto-post from bank statement: after importing a statement add keyword rules; matched lines become receipts and payments.','GST return sheet at the bottom shows tax rate-wise and HSN-wise with CSV download.',=== MSME Books: help content ===== */
 window.HELP_CFG={
  key:'msmebooks',name:'MSME Books & Bank Pack',version:APP_VERSION,date:APP_DATE,versionUrl:'msme-books-version.json',
  byline:'Developed by Anil Sharma, Former General Manager, Central Bank of India.',email:'anilrajhor@gmail.com',
- changelog:[{v:'1.13.0',d:APP_DATE,n:'Health check of books: a red bar appears the moment debit and credit differ, with one-tap fixes. Checks duplicates, missing ledgers and stock records.'},{v:'1.12.0',d:APP_DATE,n:'Bank-wise statement formats, monthly statement history with alerts, send Bank Pack by email or WhatsApp, loan documents checklist.'},{v:'1.11.0',d:APP_DATE,n:'Stock & book-debt statement in the bank format, sent to the bank by email, WhatsApp or the phone share menu with the Excel file.'},{v:'1.10.0',d:APP_DATE,n:'Send-reminders queue, budget vs actual, multiple businesses, bill photos, backup sharing.'},{v:'1.9.0',d:APP_DATE,n:'Cash-flow forecast, invoice with UPI QR and WhatsApp share, health score, loan-readiness report, voice or typed entry.'},{v:'1.8.3',d:APP_DATE,n:'Pop-up window announces a new version with Update now and Later buttons.'},{v:'1.8.2',d:APP_DATE,n:'Left sidebar with full section names (slide-out menu on phones) and a Help & Guide screen.'},{v:'1.8.1',d:APP_DATE,n:'Production entries can carry an optional work order or batch number.'},{v:'1.8.0',d:APP_DATE,n:'Every main input now has a speaker button: it shows what to write and reads it aloud in English, Hindi or Punjabi.'},{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ changelog:[{v:'1.21.0',d:APP_DATE,n:'Automatic backup to your Google Drive, barcode scanning for stock and invoices, one-tap import of files shared from WhatsApp, and Help tips for every screen.'},{v:'1.20.0',d:APP_DATE,n:'Menu grouped under headings, plainer voucher names, backup file check, rates-checked card, and a full accuracy audit of every screen.'},{v:'1.19.0',d:APP_DATE,n:'Credit and debit notes, recurring entries, reorder alerts and godown transfers, TDS tracker, e-invoice JSON, interest on overdue bills, owner view, PIN lock and activity log.'},{v:'1.18.0',d:APP_DATE,n:'Multi-item invoice with HSN and printing, quotations and purchase orders, GST return sheet, supplier bill-wise settlement, exchange difference, payroll with PF/ESI/TDS, auto-post from bank statement.'},{v:'1.17.0',d:APP_DATE,n:'Settle specific customer bills against receipts, and Close the year to carry balances, stock and profit into the next year.'},{v:'1.16.1',d:APP_DATE,n:'Help: answers added for units, payment mode, import and export, loan EMI, health check and more.'},{v:'1.16.0',d:APP_DATE,n:'Post a loan EMI in one tap: interest and principal are split from the loan balance and rate, with a repayment schedule.'},{v:'1.15.0',d:APP_DATE,n:'Units with conversion (box, dozen, part units), payment mode and reference on receipts and payments, import and export entries with currency, customs and LUT, and registers for both.'},{v:'1.14.0',d:APP_DATE,n:'Dashboard now has a What should I do next? box: books problems, setup steps, stock statement due, overdue debtors and suppliers, drawing power, backup and storage.'},{v:'1.13.0',d:APP_DATE,n:'Health check of books: a red bar appears the moment debit and credit differ, with one-tap fixes. Checks duplicates, missing ledgers and stock records.'},{v:'1.12.0',d:APP_DATE,n:'Bank-wise statement formats, monthly statement history with alerts, send Bank Pack by email or WhatsApp, loan documents checklist.'},{v:'1.11.0',d:APP_DATE,n:'Stock & book-debt statement in the bank format, sent to the bank by email, WhatsApp or the phone share menu with the Excel file.'},{v:'1.10.0',d:APP_DATE,n:'Send-reminders queue, budget vs actual, multiple businesses, bill photos, backup sharing.'},{v:'1.9.0',d:APP_DATE,n:'Cash-flow forecast, invoice with UPI QR and WhatsApp share, health score, loan-readiness report, voice or typed entry.'},{v:'1.8.3',d:APP_DATE,n:'Pop-up window announces a new version with Update now and Later buttons.'},{v:'1.8.2',d:APP_DATE,n:'Left sidebar with full section names (slide-out menu on phones) and a Help & Guide screen.'},{v:'1.8.1',d:APP_DATE,n:'Production entries can carry an optional work order or batch number.'},{v:'1.8.0',d:APP_DATE,n:'Every main input now has a speaker button: it shows what to write and reads it aloud in English, Hindi or Punjabi.'},{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
  context:()=>{const b=books();return 'Cash & bank '+fmt(b.cash)+'; debtors '+fmt(b.debt)+'; creditors '+fmt(b.cred)+'; closing stock '+fmt(b.closeStock)+' (rupees).'},
  getTab:()=>tab,goTab:t=>{tab=t;render()},
  guide:{
  dash:{title:'Dashboard — your business at a glance',intro:'This is the home screen. It shows the main figures from your books. <b>Demo data is loaded</b> so you can explore safely; erase it when you are ready to enter your own business.',
   fields:[['Cash & Bank','Total of all cash and bank ledgers.','₹ 11,15,000'],['Sundry Debtors','Money your customers still owe you.',''],['Sundry Creditors','Money you still owe your suppliers.',''],['Closing Stock','Value of stock as per the Stock tab.',''],['Sales','Total sales without GST.',''],['Net Profit (PAT)','Profit after depreciation, interest and tax. Shows red if it is a loss.',''],['Balance sheet check','Must say <b>Tallied</b>. If it shows a difference, fix opening balances or vouchers.',''],['Drawing power available','Money you can still draw from your cash credit. Needs the sanctioned limit set in Bank DP.',''],['Monthly chart','Green = sales, orange = purchases, month by month.','']],
-  tips:['Red warnings at the top tell you exactly what to fix first.','Take a backup (Setup tab) every week.']},
+  tips:['Owner view shows money in hand, what customers owe, what you owe and six months of sales, receipts and expenses.','Red warnings at the top tell you exactly what to fix first.','Take a backup (Setup tab) every week.']},
  setup:{title:'Setup — one-time business details',intro:'Fill this once, before any entry. These details print on every report and control GST and date rules.',
   fields:[['Legal name','Exact registered name of your firm or company.','Ambala Agro & Allied Industries Pvt. Ltd.'],['Constitution','Choose how the business is registered.','Proprietorship'],['GSTIN','15-character GST number. Write NA if not registered.','06AABCA1234F1Z5'],['PAN','10-character PAN of the firm.','AABCA1234F'],['Address & PIN','Full address with PIN code.','Plot 14, Industrial Area, Ambala - 134003'],['Home state','Your state of registration.','Haryana'],['FY start / FY end','The financial year being recorded. Indian year runs 1 April to 31 March.','01-04-2026 to 31-03-2027'],['Back-dated entry lock','Nobody can post entries on or before this date. Put the last day of the previous audited year.','31-03-2026'],['Default GST rate %','Rate that is pre-filled in Sales and Purchase.','18'],['Allow negative stock?','Keep <b>No</b> so you cannot sell stock you do not have.','No'],['Voucher prefixes','Letters that start each voucher number.','INV-, PUR-, RCT-']],
-  tips:['Change the FY dates before the first voucher; later changes can hide old entries.','Backup button saves everything to a file. Restore brings it back.']},
+  tips:['Backup and check: Download backup now, then Check a backup file to confirm it is sound before relying on it.','Rates and limits used: shows the PF, ESI, TDS and other defaults and the date they were last checked.','PIN lock: set a 4 to 8 digit PIN so others cannot open the app on your phone. Keep a backup; a forgotten PIN means clearing site data.','Activity log lists the last 100 actions.','Close the year: at the bottom of Setup. It needs books that tally and no pending vouchers, downloads a backup, carries closing balances, stock and profit to the new year and archives old vouchers.','Change the FY dates before the first voucher; later changes can hide old entries.','Backup button saves everything to a file. Restore brings it back.']},
  ledgers:{title:'Ledgers — your chart of accounts and opening balances',intro:'A ledger is an account head. Create one ledger for every customer, supplier, bank account, loan and expense type. Enter last year\'s <b>closing balances</b> as this year\'s opening balances.',
   fields:[['Code','Unique number. Use 1xxx for liabilities/capital, 2xxx assets, 3xxx income, 4xxx-5xxx expenses.','2302'],['Name','Clear name. Avoid special symbols.','Northern Agro Equipments Ltd'],['Group','Decides where it appears in the balance sheet or profit and loss. A customer must be in <b>Sundry Debtors</b>, a supplier in <b>Sundry Creditors</b>.','Sundry Debtors'],['Type (direct expenses only)','Tag wages, power or other manufacturing cost so the banker sees them separately.','Wages'],['Opening Dr','Fill if the account has a <b>debit</b> balance: assets, expenses, money owed to you.','Cash in hand 20,000'],['Opening Cr','Fill if it has a <b>credit</b> balance: capital, loans, creditors, income.','Capital 25,00,000'],['Difference line','Total opening Dr minus total opening Cr. It must be <b>0.00</b> before you post vouchers.','0.00']],
   tips:['Never type both Dr and Cr on one ledger.','Stock opening comes automatically from the Stock tab — do not type it here.','A ledger used in a voucher cannot be deleted.']},
+ payroll:{title:'Payroll — salary, PF, ESI, TDS',intro:'Add employees once, then post each month’s salary as one journal.',fields:[['Basic pay','Monthly basic salary; PF is worked out on it.','Type'],['Other allowances','Monthly allowances; added to gross.','Type'],['TDS on salary','Monthly tax deducted, if any.','Type'],['Days absent','Unpaid days reduce the month’s pay.','Type']],tips:['Calculate shows each person’s net pay; Post salary journal books the cost and the PF, ESI and TDS payable.','Pay the net salary with a Payment voucher to Salary Payable. Pay PF, ESI and TDS the same way.','Rates are common defaults; confirm with your accountant.']},
  vouch:{title:'Vouchers — daily entries',intro:'Every transaction is a voucher. Pick the type, fill the boxes and tap <b>Post voucher</b>. The app keeps debit equal to credit for you.',
   fields:[['Voucher type','Sales, Purchase, Receipt, Payment, Contra or Journal.','Sales'],['Date','Must be inside the financial year and after the lock date.','12-06-2026'],['Narration','Short note about the entry (optional).','Sale of racks'],['SALES — Customer','The party who buys. Must be a Sundry Debtors ledger.',''],['SALES — Taxable value','Sale amount <b>before GST</b>.','12,00,000'],['SALES — GST %','GST rate on the invoice. GST is posted to the output ledger automatically.','18'],['SALES — Stock item + Quantity','Optional. Fill to reduce stock when goods are sent.','FG-301, 200'],['PURCHASE — Supplier','A Sundry Creditors ledger.',''],['PURCHASE — Taxable value, GST %','Bill amount before GST, and its rate. Input GST is posted automatically.','7,80,000, 18'],['PURCHASE — Stock item + Quantity','Optional. Fill to increase stock.','RM-101, 10000'],['RECEIPT','Money received. <b>Received in</b> = your cash/bank; <b>Received from</b> = customer or other ledger.','Bank ← customer'],['PAYMENT','Money paid. <b>Paid from</b> = cash/bank; <b>Paid to</b> = supplier, expense or loan ledger.','Bank → wages'],['CONTRA','Cash deposited in bank or withdrawn, or bank-to-bank transfer.',''],['JOURNAL','For adjustments. Add rows; total debit must equal total credit.','Outstanding expense'],['Day book','List of all vouchers. Filter or search. The × button deletes an entry (recorded in the audit log).','']],
-  tips:['To correct a mistake: delete the voucher and post it again.','Loan EMI: use a Payment voucher or a Journal — debit the loan ledger for principal and the interest ledger for interest, credit the bank.','Entries on or before the lock date are refused.']},
+  tips:['Credit / debit note: record a sales or purchase return; GST and stock are reversed.','Recurring entries: set rent, EMI and similar once, then press Post this month. The Dashboard shows what is due.','e-Invoice JSON (draft): makes a file for a multi-item sales invoice to upload on the portal. Check it there.','Multi-item invoice: choose Sales invoice or Purchase bill, add up to six lines with HSN and GST rate, and Post. Print the document from the list below. Save as quotation or purchase order to convert later.','Exchange difference: after a foreign receipt or payment, enter both rates to post the gain or loss.','Settle specific bills for suppliers works like the customer card.','Settle specific bills: at the bottom of Vouchers pick a customer and enter how much each invoice was paid. Ageing then uses your allocation.','Loan EMI: at the bottom of Vouchers choose the loan ledger, bank ledger, interest ledger, EMI and rate. The app splits interest and principal and posts one journal.','Unit: set a second unit (box, dozen, tonne) for an item in Stock > Units of measure and conversion. On a sale or purchase pick that unit, type the quantity (2.5 is fine) and the rate per unit; the app converts to stock units and shows the price per stock unit.','Receipt, payment: choose the bank ledger and the mode (Cash, UPI, NEFT, RTGS, IMPS, cheque) and the UTR or cheque number. A summary by mode appears under the day book.','Import: choose Import, enter foreign amount, exchange rate, customs duty and freight. The landed cost becomes the purchase value and stock cost, and IGST is taken as input tax. Export: choose Export; under LUT no IGST is charged. Both appear in the Import and export register.','To correct a mistake: delete the voucher and post it again.','Loan EMI: use a Payment voucher or a Journal — debit the loan ledger for principal and the interest ledger for interest, credit the bank.','Entries on or before the lock date are refused.']},
  stock:{title:'Stock — items, bill of materials and production',intro:'Record every raw material and finished product here. Closing stock flows into the Trading Account, Balance Sheet and Bank Drawing Power.',
   fields:[['SKU code','Short unique code. Use RM- for raw material, FG- for finished goods.','RM-101'],['Description','Full name with size.','Cold rolled steel sheet 2 mm'],['Category','Raw material/stores, Work-in-progress or Finished goods. Banks give different margins on each.','Raw material'],['UOM','Unit of measure.','KG'],['Opening qty & rate','Physical stock on day one and its cost per unit. Value = qty × rate.','4000 kg × ₹75'],['Reorder level','Warn me when stock falls to this quantity.','1000'],['Stock register','Shows quantity now and value (weighted average). <b>Negative!</b> means more was sold than available.',''],['BOM — Finished good / Component / Std qty / Wastage % / Conversion cost','The recipe: how much of each material one finished unit needs, normal wastage, and labour/power cost per unit (enter on the first row only).','25 kg steel, 4%, ₹350'],['Production','Choose the finished good and quantity made. Materials are reduced and finished goods increased automatically.','FG-301 × 100']],
-  tips:['Weighted-average costing is used.','Purchase and Sales vouchers update stock when you pick an item there.']},
+  tips:['Set a reorder level on an item; items at or below it show under Reorder alerts and on the Dashboard.','Godowns: add places and transfer stock between them for tracking; the books do not change.','Weighted-average costing is used.','Purchase and Sales vouchers update stock when you pick an item there.']},
  assets:{title:'Assets — fixed asset register and depreciation',intro:'List machines, buildings and equipment. The app calculates depreciation on the reducing-balance (WDV) method.',
   fields:[['Description','Name of the asset.','CNC shearing line'],['Fixed-asset ledger','The balance-sheet ledger this asset belongs to.','Plant & Machinery'],['Dep. rate %','Rate per year as advised by your accountant (Income-tax or Companies Act).','15'],['Opening WDV','Written-down value at the start of the year.','18,50,000'],['Addition this year','Cost of any asset bought this year.','6,00,000'],['Put-to-use date','Date the new asset started working. Less than 180 days → half-year depreciation.','15-11-2026'],['Post depreciation voucher','Creates one journal at year-end: debit Depreciation, credit the asset ledgers.','']],
   tips:['Book the asset purchase through a Payment voucher to the asset ledger <b>first</b>.','Post depreciation once, at year-end. Posting again replaces the earlier one.']},
@@ -2445,6 +3082,30 @@ window.HELP_CFG={
  ],
  suggest:['What is demo data?','How do I record a sale?','Why is my trial balance not zero?','How do I pay a loan EMI?','What is drawing power?','How do I send data to my banker?','How to update the app?'],
  kb:[
+ {t:'Check my backup',k:['verify backup','check backup','backup ok','test backup','restore test'],a:'Setup → <b>Backup and check</b>: download a backup, then use <b>Check a backup file</b>. It reads the file and tells you the business, number of vouchers and whether every voucher balances. Your data is not changed.'},
+ {t:'Where is each menu',k:['menu','where','find','tab','group','sidebar'],a:'The left menu has headings: Daily work (dashboard, vouchers, payroll, stock), Reports & compliance, Smart tools, Bank & lender, Setup and Help.'},
+ {t:'Sales return, credit note, debit note',k:['return','credit note','debit note','sales return','purchase return','goods returned'],a:'Vouchers → <b>Credit note / debit note</b>. Pick the type, party, item and quantity returned and the taxable value. GST and stock are reversed and the GST sheet nets the note.'},
+ {t:'Recurring payments',k:['recurring','monthly','rent','repeat','standing'],a:'Vouchers → <b>Recurring entries</b>: add the entry once, then press Post this month each month. The Dashboard lists those due.'},
+ {t:'TDS deposit',k:['tds','tcs','challan','194c','194j','deposit tax'],a:'GST / TDS / BRS → <b>TDS / TCS tracker</b>. Add the deduction, note the due date, and mark Deposited with the challan number.'},
+ {t:'e-Invoice and e-way bill',k:['e-invoice','einvoice','e-way','eway','irn','portal'],a:'Vouchers → <b>e-Invoice JSON (draft)</b> for a multi-item sales invoice. Upload the file on the portal and verify. For goods worth ₹50,000 or more an e-way bill may be needed.'},
+ {t:'PIN lock',k:['pin','lock','password','privacy','secure'],a:'Setup → <b>PIN lock</b>. The app then asks for the PIN on opening and after two minutes in the background. It is a screen lock; keep a backup.'},
+ {t:'Low stock and godowns',k:['reorder','low stock','godown','warehouse','transfer stock'],a:'Stock → set the reorder level on an item. Reorder alerts show below the stock list and on the Dashboard. Godown transfers are for tracking only.'},
+ {t:'Invoice with many items',k:['multi item','many items','hsn','tax invoice','print invoice','quotation','purchase order','estimate'],a:'Vouchers → <b>Multi-item invoice / bill</b>: choose the party, add up to six lines (item, HSN, quantity, rate, GST %) and Post. Print from the list below. <b>Save as quotation</b> keeps it; <b>Make invoice</b> posts it later.'},
+ {t:'Salary, PF and ESI',k:['payroll','salary','pf','esi','provident','tds on salary','employee','wages'],a:'Open the <b>Payroll</b> tab, add employees, then each month Calculate and Post salary journal. It books salary cost and PF, ESI and TDS payable; pay them later by Payment vouchers.'},
+ {t:'Auto-post bank statement',k:['auto post','bank rule','narration','statement post','keyword'],a:'Smart Tools → import the statement, add keyword rules, choose the bank ledger and Post matched lines. Lines already in your books are skipped.'},
+ {t:'GST return figures',k:['gstr','gstr-1','gstr-3b','return','rate wise','hsn summary'],a:'GST / TDS / BRS tab → <b>GST return sheet</b>: outward and inward tax by rate, and HSN summary, with CSV download.'},
+ {t:'Close the year',k:['year end','close year','new year','carry forward','financial year','march','april','opening balance next year'],a:'Setup → bottom card <b>Close the year</b>. Fix any problem it lists, pick the capital ledger that receives the profit, type CLOSE. A backup downloads, balances and closing stock become the next year\'s opening, and old vouchers are archived in the app.'},
+ {t:'Pay against a particular bill',k:['bill wise','bill-wise','against invoice','settle','particular invoice','allocate','knock off'],a:'Vouchers → bottom card <b>Settle specific bills</b>: choose the customer, type the amount paid against each invoice and Save. Debtors ageing and the bank statement use it; the rest is matched oldest first.'},
+ {t:'Units, box, dozen, part quantity',k:['unit', 'uom', 'box', 'dozen', 'tonne', 'part', 'fraction', 'convert', 'conversion', 'per kg'],a:'Stock → <b>Units of measure and conversion</b>: give an item a second unit and how many stock units it holds (1 box = 12 nos). On a sale or purchase pick that unit and type the quantity, such as 2.5, with the rate per unit. The app converts to stock units and shows the price per stock unit.'},
+ {t:'Payment by UPI, NEFT, RTGS, cheque, cash',k:['upi', 'neft', 'rtgs', 'imps', 'cheque', 'mode', 'utr', 'payment mode', 'gpay', 'phonepe'],a:'On a Receipt, Payment or Contra voucher choose the bank or cash ledger, then the <b>Payment mode</b> and the UTR or cheque number. It is saved with the entry and a summary by mode appears under the day book.'},
+ {t:'Import and export',k:['import', 'export', 'foreign', 'dollar', 'usd', 'customs', 'duty', 'lut', 'igst', 'shipping bill', 'bill of entry', 'currency'],a:'On a Sale or Purchase choose <b>Import</b> or <b>Export</b> under Trade type. Enter foreign amount, currency and exchange rate; for imports also customs duty and freight (landed cost). Exports can be under LUT (no IGST) or with IGST. See the Import and export register under the day book. Post any exchange difference by Journal.'},
+ {t:'Raw material consumption and cost',k:['consumption', 'bom', 'production', 'cost per unit', 'raw material used', 'manufacturing cost'],a:'Stock → define the <b>bill of materials</b> (components, quantity, wastage %, conversion cost), then record a <b>production run</b>. Raw material stock reduces, finished goods are added at total cost divided by quantity. Reports → Production summary shows cost per unit.'},
+ {t:'Post a loan EMI in one tap',k:['emi', 'loan emi', 'repayment schedule', 'principal', 'term loan instalment'],a:'At the bottom of Vouchers use <b>Post a loan EMI</b>: choose loan, bank and interest ledgers, enter EMI and yearly rate. The app splits interest and principal from the balance and posts one journal. <b>Show repayment schedule</b> lists every month.'},
+ {t:'Loan sanction and CC limit',k:['sanction', 'sanctioned', 'limit', 'term loan received', 'disbursement', 'cc limit'],a:'A sanction is not an entry. Enter the CC limit in Bank DP. When the bank pays a term loan, post a Receipt (bank ledger from the Term Loan ledger). Opening loan balances go in the ledger opening credit.'},
+ {t:'Health check of books',k:['health', 'tally', 'alert', 'red bar', 'suspense', 'fix button', 'difference'],a:'The <b>Health check</b> tab and the red bar at the top show any difference in debit and credit, missing ledgers, duplicate numbers and stock problems. Each problem has a Fix button; Fix everything applies all.'},
+ {t:'Stock statement to the bank',k:['stock statement', 'book debt', 'monthly statement', '10th'],a:'Open the <b>Stock statement</b> tab, choose the bank format, check the figures and send by email, WhatsApp or share with the Excel file. The Dashboard reminds you when it is due.'},
+ {t:'What should I do next',k:['next', 'dashboard', 'to do', 'todo', 'what now'],a:'The Dashboard top box lists the most urgent items first: books not tallying, setup steps, stock statement, overdue debtors and suppliers, drawing power, backup and storage.'},
+ {t:'Loan documents checklist',k:['documents', 'checklist', 'kyc', 'loan papers'],a:'Open the <b>Loan documents</b> tab and tick each paper you have ready. It shows how many are left before you approach the bank.'},
  {t:'Demo data',k:['demo','sample','dummy','example','prefilled','erase','delete'],a:'Demo data is a made-up business so you can practise. Tap <b>Erase demo data</b> in the yellow bar at the top to start fresh with your own business. You can bring the demo back on the Dashboard with <b>Load sample data</b>, or restore a backup file with Setup → Restore backup.'},
  {t:'Upload / restore again',k:['upload','restore','again','import','backup','reload'],a:'Setup → <b>Download full backup</b> saves everything to a file. <b>Restore backup</b> loads that file again (it replaces what is on screen). Use backups before erasing anything.'},
  {t:'Opening balances',k:['opening','balance','previous','last year','carry'],a:'Opening balance = last year\'s audited closing balance. Debit balances (assets, expenses, money owed to you) go in <b>Opening Dr</b>; credit balances (capital, loans, creditors) in <b>Opening Cr</b>. Total Dr must equal total Cr.'},
@@ -2512,6 +3173,24 @@ Object.assign(HELP_CFG.guide,{
  bud:{title:'Budget vs actual',intro:'Type a monthly plan; actuals come from your vouchers.',fields:[['Budget boxes','Sales, purchases and expenses you plan for the month, in rupees.','Number']],tips:['Green means better than plan, red means well off plan.']},
  biz:{title:'Businesses & backup share',intro:'Keep more than one firm in the app and send a backup to yourself.',fields:[['Add another business','Starts a fresh set of books.','Press once'],['Share backup file','Sends the backup through your phone’s share menu.','Press once']],tips:['Back up before switching.']},
  photos:{title:'Bill photos',intro:'Attach a picture of a bill to its voucher.',fields:[['Voucher','Choose the voucher.','Choose one'],['Take or choose a photo','Opens the camera or gallery.','Press once']],tips:['Photos are made small to save space.']}});
+
+/* ---- v1.21.0: Drive backup, barcode, one-tap import ---- */
+(function(){const G=HELP_CFG.guide,A=(k,t)=>{if(G[k])G[k].tips=(G[k].tips||[]).concat(t)};
+A('setup',['Automatic backup to Google Drive: paste your own Google Client ID once, tap Save settings, then Back up now and allow access. After that the app backs up by itself about once a day when you open it online. If Google asks you to sign in again, a "Back up now" bar appears at the bottom; tap it.','Restore from Drive replaces everything on this device with the Drive copy, after asking you to confirm.']);
+A('stock',['Barcodes: in the Barcodes card give each item the code printed on its pack (type it, or tap the camera button and scan it). A code can belong to one item only.','"Find an item by scanning" shows the item name, stock and value for a scanned pack.','If your browser has no camera scanning (for example iPhone Safari), the scan window still accepts a typed code or a USB / Bluetooth scanner gun followed by Enter.']);
+A('vouch',['Multi-item invoice: tap Scan barcode (or type a code and press Enter). Each scan adds one unit of that item to the next empty line, or adds +1 if the item is already on a line. Check the rate before posting.']);
+A('tools',['One-tap import (any file): pick a file received on WhatsApp, email or Drive. The app recognises a full backup (asks before replacing everything), a bank statement, or a contact list. On an Android phone with the app installed to the Home screen you can also tap Share on the file in WhatsApp and choose MSME Books.']);
+A('dash',['"What should I do next?", "Things to fix" and "To do today" are built from your own entries: unposted bills, overdue customers, GST dates and reminders. Tap an item to open the screen where it is solved.']);
+A('comp',['TDS / TCS tracker: enter each deduction, see the due date (7th of next month), and mark it deposited with the challan number.']);
+A('cash',['"Assumptions you can change" are the growth, collection and payment days used for the forecast. Change them and the forecast redraws.']);
+A('health',['"What to improve first" lists the checks that failed, most serious first.']);
+A('ststmt',['Section C Creditors for goods lists suppliers for goods only; service creditors are kept separate in the bank statement.']);
+A('ready',['"Already in order" shows what you have completed; the rest of the list is what to finish before sending the Bank Pack.']);
+HELP_CFG.kb.push(
+{t:'Back up to Google Drive automatically',k:['drive','google drive','auto backup','automatic backup','client id','cloud backup'],a:'Setup → <b>Automatic backup to Google Drive</b>. You need your own free Google Client ID (steps are shown on the same card). The app saves one file in your Drive and refreshes it about once a day when online. Tap <b>Restore from Drive</b> to bring it back on a new phone.'},
+{t:'Scan a barcode',k:['barcode','scan','scanner','qr','ean','camera scan'],a:'Stock → <b>Barcodes</b> to attach a code to each item. In Vouchers → Multi-item invoice tap <b>Scan barcode</b> to add items. Without camera support, type the code or use a scanner gun and press Enter.'},
+{t:'Import a file from WhatsApp',k:['whatsapp','shared file','import file','share to app','one tap import','receive file'],a:'Smart Tools → <b>One-tap import</b> and choose the file. On Android with the app installed to the Home screen, you can also tap Share on the file in WhatsApp and pick MSME Books; it opens and recognises the file. iPhone does not support this share route: save the file, then use Choose file.'});
+})();
 
 /* ===== Shared Help / Learn / Ask / Voice / Version module ===== */
 (function(){

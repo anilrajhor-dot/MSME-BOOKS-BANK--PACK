@@ -1,6 +1,6 @@
 # MSME Books & Bank Pack
 
-**v1.13.0** – see in-app Help > What is new.
+**v1.21.0** – see in-app Help > What is new.
 
 Free, offline accounting app for small businesses (MSMEs) in **English, हिन्दी and ਪੰਜਾਬੀ**.
 Record sales, purchases, receipts and payments; keep stock, fixed assets and GST; get trial balance,
@@ -27,3 +27,8 @@ Developed by Anil Sharma, Former General Manager, Central Bank of India. anilraj
 
 ## v1.4.0
 New tools added; see the in-app Help > What is new.
+
+## v1.21.0 additions
+- **Google Drive auto-backup** (Setup): paste your own Google OAuth Client ID once; add the GitHub Pages address as an authorised JavaScript origin.
+- **Barcode scanning**: Stock → Barcodes, and Scan barcode in the multi-item invoice. Camera scanning needs a browser with BarcodeDetector (Android Chrome); otherwise type or use a scanner gun.
+- **One-tap import**: Smart Tools → One-tap import. On Android, with the app installed to the Home screen, Share from WhatsApp → MSME Books (uses `share_target` in `manifest.webmanifest` and `sw.js`; keep all files together).

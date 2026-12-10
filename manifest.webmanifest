@@ -21,5 +21,28 @@
    "type": "image/png",
    "purpose": "any maskable"
   }
- ]
+ ],
+ "share_target": {
+  "action": "./index.html?share=1",
+  "method": "POST",
+  "enctype": "multipart/form-data",
+  "params": {
+   "files": [
+    {
+     "name": "file",
+     "accept": [
+      "application/json",
+      ".json",
+      "text/csv",
+      ".csv",
+      "text/plain",
+      ".txt",
+      ".xlsx",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/octet-stream"
+     ]
+    }
+   ]
+  }
+ }
 }
