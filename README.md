@@ -1,6 +1,6 @@
 # MSME Books & Bank Pack
 
-**v1.27.0** - Owner's funds test (Projections page): lender list with interest % so only interest-free unsecured loans count, optional undertaking tick, optional bank limit on how much counts, red alert and speech with capital to add or loan to reduce, learning sample that can be removed and restored, help and Ask AI entries.
+**v1.27.1** - Safety: a copy of your books is saved before sample data, Erase demo or Restore backup replaces them, with an Undo button and stronger warnings; owner's funds sample has Keep my entries.
 
 **v1.25.0** - Actual vs target page (quarterly or half-yearly, seasonal weights, alerts).
 
