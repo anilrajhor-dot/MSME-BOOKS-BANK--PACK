@@ -1,6 +1,6 @@
 # MSME Books & Bank Pack
 
-**v1.27.1** - Safety: a copy of your books is saved before sample data, Erase demo or Restore backup replaces them, with an Undo button and stronger warnings; owner's funds sample has Keep my entries.
+**v1.28.0** - New page Import data file: download one fixed form for the customer (business details, opening balances, customers and suppliers, stock, fixed assets, entries), upload the filled Excel or CSV, read the check report, and load it. A safety copy is kept with Undo. Sample form and filled examples are in the sample folder.
 
 **v1.25.0** - Actual vs target page (quarterly or half-yearly, seasonal weights, alerts).
 
