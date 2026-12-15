@@ -1,0 +1,59 @@
+﻿MSME BOOKS – CUSTOMER DATA FILE
+"How to fill: add or fill rows under each heading. Keep the first word of each row (CFG, LEDGER, ITEM, ASSET, VOUCHER) in column A. Rows starting with # are headings: do not change them. Amounts in rupees. Dates as dd-mm-yyyy. Upload this file on the page ""Upload customer’s Excel / CSV file"" in MSME Books."
+"Developed by Anil Sharma, Former General Manager, Central Bank of India"
+
+#CFG,setting,value,,,,,,,
+CFG,name,
+CFG,constitution,
+CFG,gstin,
+CFG,pan,
+CFG,address,
+CFG,state,
+CFG,fyStart,
+CFG,fyEnd,
+
+#LEDGER,code,name,group,opening debit,opening credit,,,,
+#,"Groups: CAP, USL, TL, CC, CRED, OCL, DUTY, FA, INT, OFA, DEBT, CASH, ADV, STK, SALES, OINC, PUR, DEXP, IEXP, FIN, DEP, TAX. To add a customer or supplier, add a row with a new name and group DEBT or CRED; the code is made automatically. For existing rows fill only the opening amounts."
+LEDGER,1001,Capital Account,CAP,,
+LEDGER,1002,Reserves & Surplus,CAP,,
+LEDGER,1003,Proprietor / Partner Drawings,CAP,,
+LEDGER,1101,Unsecured Loans - Promoters / Relatives,USL,,
+LEDGER,1201,Term Loan A/c,TL,,
+LEDGER,1301,Cash Credit (CC/OD) A/c,CC,,
+LEDGER,1401,Sundry Creditors - Trade,CRED,,
+LEDGER,1501,Outstanding Expenses & Provisions,OCL,,
+LEDGER,1601,GST Output Payable,DUTY,,
+LEDGER,1602,GST Input Credit,DUTY,,
+LEDGER,1603,TDS Payable,DUTY,,
+LEDGER,2001,Land & Building,FA,,
+LEDGER,2002,Plant & Machinery,FA,,
+LEDGER,2003,"Furniture, Computers & Vehicles",FA,,
+LEDGER,2101,Preliminary & Pre-operative Exp,INT,,
+LEDGER,2201,Security Deposits & Investments,OFA,,
+LEDGER,2301,Sundry Debtors - Trade,DEBT,,
+LEDGER,2401,Cash in Hand,CASH,,
+LEDGER,2402,Bank Current A/c,CASH,,
+LEDGER,2501,"Loans, Advances & Prepaid",ADV,,
+LEDGER,3001,Sales,SALES,,
+LEDGER,3101,Other Income,OINC,,
+LEDGER,4001,Purchases - Raw Material / Goods,PUR,,
+LEDGER,4101,Wages (factory),DEXP,,
+LEDGER,4102,Power & Fuel,DEXP,,
+LEDGER,4103,Other Manufacturing Expenses,DEXP,,
+LEDGER,5001,Salaries & Admin Expenses,IEXP,,
+LEDGER,5002,Selling & Distribution,IEXP,,
+LEDGER,5101,Interest on Term Loan,FIN,,
+LEDGER,5102,Interest on CC / OD,FIN,,
+LEDGER,5201,Depreciation,DEP,,
+LEDGER,5301,Income Tax,TAX,,
+
+#ITEM,item code,description,category,unit,opening qty,opening rate,reorder level,valuation,
+#,"Category: RM, SP, WIP, FG. Valuation: WA (weighted average) or FIFO."
+ITEM,,,,,,,,
+
+#ASSET,description,category,fixed-asset ledger code,income-tax rate %,method,book rate %,residual %,gross value,opening value,addition this year,addition date
+ASSET,,,,,,,,,,,
+
+#VOUCHER,date,type,ledger 1,ledger 2,amount (before GST),GST %,item code,quantity,narration
+#,"Sales: ledger 1 = customer, ledger 2 = sales ledger. Purchase: ledger 1 = supplier, ledger 2 = purchase or expense ledger. Receipt: ledger 1 = cash or bank, ledger 2 = who paid. Payment: ledger 1 = cash or bank, ledger 2 = who is paid. Contra: from ledger 1 to ledger 2. Journal: ledger 1 debited, ledger 2 credited."
+VOUCHER,,,,,,,,,

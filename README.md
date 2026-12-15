@@ -1,6 +1,6 @@
 # MSME Books & Bank Pack
 
-**v1.28.0** - New page Import data file: download one fixed form for the customer (business details, opening balances, customers and suppliers, stock, fixed assets, entries), upload the filled Excel or CSV, read the check report, and load it. A safety copy is kept with Undo. Sample form and filled examples are in the sample folder.
+**v1.29.0** - Menu names now say what each page shows, for example Accounts & opening balances, Final accounts: P&L, balance sheet, trial balance, Am I ready for a loan?. No page was removed or moved. Hindi and Punjabi names are new and should be read by a native speaker.
 
 **v1.25.0** - Actual vs target page (quarterly or half-yearly, seasonal weights, alerts).
 
