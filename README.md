@@ -1,5 +1,9 @@
 # MSME Books & Bank Pack
 
+**v1.32.1** - Help updated for Compliance calendar and Return files.
+
+**v1.32.0** - New page: Return files (GSTR-1 JSON, EPFO ECR file, ESIC sheet, phone-calendar reminder file) and a due-today highlight. The GST portal has no official JSON layout, so check every file on the portal before you file. Hindi and Punjabi wording needs a native speaker to check.
+
 **v1.31.0** - Compliance calendar now in Hindi and Punjabi, and prepared from your books (GST, PF, ESI, TDS, advance tax, 43B(h) supplier dues). New button: Fill my answers from my books. New section: Figures from your books, with CSV download. Hindi and Punjabi wording needs a native speaker to check.
 
 **v1.30.0** - New page: Compliance calendar. It shows the GST, TDS, advance tax, income-tax return, provident fund, ESI, MSME (43B(h), MSME-1), company and bank dates that apply to your business, marks what is overdue or due soon, and lets you tick Done. You can add your own licence and renewal dates. The Dashboard shows a summary card.
