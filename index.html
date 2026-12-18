@@ -66,7 +66,7 @@ main{margin-left:244px}footer{margin-left:244px}
 <footer><b>Developed by Anil Sharma, Former General Manager, Central Bank of India.</b> · anilrajhor@gmail.com<br>Version <span id="verFoot"></span> · Offline app · data stays in this browser · take regular backups (Setup tab)</footer>
 <script>
 "use strict";
-const APP_VERSION='1.29.0',APP_DATE='2026-12-10';
+const APP_VERSION='1.31.0',APP_DATE='2026-12-18';
 /* ============ DATA MODEL ============ */
 const GROUPS={
  CAP:['Capital & Reserves','L'],USL:['Unsecured Loans (promoters / relatives)','L'],TL:['Term Loans','L'],CC:['Working Capital Loans (CC/OD)','L'],
@@ -3885,6 +3885,423 @@ window.MSNAV={N,lab};
 try{if(typeof renderNav==='function')renderNav()}catch(e){}
 })();
 
+/* ===== v1.31.0 MSME: Compliance calendar with figures from the books, in English, Hindi and Punjabi ===== */
+(function(){
+const MNE=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const MNH=['जनवरी','फ़रवरी','मार्च','अप्रैल','मई','जून','जुलाई','अगस्त','सितंबर','अक्टूबर','नवंबर','दिसंबर'];
+const MNP=['ਜਨਵਰੀ','ਫ਼ਰਵਰੀ','ਮਾਰਚ','ਅਪ੍ਰੈਲ','ਮਈ','ਜੂਨ','ਜੁਲਾਈ','ਅਗਸਤ','ਸਤੰਬਰ','ਅਕਤੂਬਰ','ਨਵੰਬਰ','ਦਸੰਬਰ'];
+const WDE=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],WDH=['रवि','सोम','मंगल','बुध','गुरु','शुक्र','शनि'],WDP=['ਐਤ','ਸੋਮ','ਮੰਗਲ','ਬੁੱਧ','ਵੀਰ','ਸ਼ੁੱਕਰ','ਸ਼ਨਿੱਚਰ'];
+const LI=()=>{const l=(window.I18N&&I18N.lang)||'en';return l==='hi'?1:l==='pa'?2:0};
+const MN=()=>[MNE,MNH,MNP][LI()];
+const TR={};
+const D=(en,hi,pa)=>{TR[en]=[hi,pa]};
+const w=s=>{const i=LI();if(!i)return s;const t=TR[s];return t&&t[i-1]?t[i-1]:s};
+const wf=(s,o)=>{let r=w(s);for(const k in o)r=r.split('{'+k+'}').join(o[k]);return r};
+/* ---------- translations (Hindi and Punjabi: please have a native speaker review) ---------- */
+D('Compliance calendar','अनुपालन कैलेंडर','ਪਾਲਣਾ ਕੈਲੰਡਰ');
+D('Dates your business has to meet: GST, TDS, income tax, provident fund, MSME rules, company filings and your own licences. Tick Done after you file or pay.','वे तारीख़ें जिन्हें आपके कारोबार को पूरा करना है: GST, TDS, आयकर, भविष्य निधि, MSME नियम, कंपनी फ़ाइलिंग और आपके अपने लाइसेंस। फ़ाइल या भुगतान करने के बाद "हो गया" पर टिक करें।','ਉਹ ਤਾਰੀਖ਼ਾਂ ਜੋ ਤੁਹਾਡੇ ਕਾਰੋਬਾਰ ਨੂੰ ਪੂਰੀਆਂ ਕਰਨੀਆਂ ਹਨ: GST, TDS, ਆਮਦਨ ਕਰ, ਪ੍ਰਾਵੀਡੈਂਟ ਫ਼ੰਡ, MSME ਨਿਯਮ, ਕੰਪਨੀ ਫ਼ਾਈਲਿੰਗ ਅਤੇ ਤੁਹਾਡੇ ਆਪਣੇ ਲਾਇਸੈਂਸ। ਫ਼ਾਈਲ ਜਾਂ ਭੁਗਤਾਨ ਕਰਨ ਮਗਰੋਂ "ਹੋ ਗਿਆ" ਉੱਤੇ ਟਿੱਕ ਕਰੋ।');
+D('Overdue (last 60 days)','देय तारीख़ निकल गई (पिछले 60 दिन)','ਮਿਤੀ ਲੰਘ ਗਈ (ਪਿਛਲੇ 60 ਦਿਨ)');
+D('Due in 7 days','7 दिन में देय','7 ਦਿਨਾਂ ਵਿੱਚ ਦੇਣਯੋਗ');
+D('Due in 30 days','30 दिन में देय','30 ਦਿਨਾਂ ਵਿੱਚ ਦੇਣਯੋਗ');
+D('These are the usual statutory dates, checked on 18 December 2026 against published compliance calendars. Governments often extend dates, and states differ. If a date is a holiday, pay or file earlier. Confirm with the official portal or your accountant before relying on a date. Penalties shown are indicative.','ये सामान्य वैधानिक तारीख़ें हैं, जिन्हें 18 दिसंबर 2026 को प्रकाशित अनुपालन कैलेंडरों से मिलाया गया है। सरकारें अक्सर तारीख़ें बढ़ाती हैं और राज्यों में अंतर होता है। यदि तारीख़ छुट्टी का दिन हो तो पहले भुगतान या फ़ाइल करें। किसी तारीख़ पर भरोसा करने से पहले आधिकारिक पोर्टल या अपने लेखाकार से पुष्टि करें। दिए गए दंड केवल संकेतात्मक हैं।','ਇਹ ਆਮ ਕਾਨੂੰਨੀ ਤਾਰੀਖ਼ਾਂ ਹਨ, ਜਿਨ੍ਹਾਂ ਨੂੰ 18 ਦਸੰਬਰ 2026 ਨੂੰ ਛਪੇ ਪਾਲਣਾ ਕੈਲੰਡਰਾਂ ਨਾਲ ਮਿਲਾਇਆ ਗਿਆ ਹੈ। ਸਰਕਾਰਾਂ ਅਕਸਰ ਤਾਰੀਖ਼ਾਂ ਵਧਾ ਦਿੰਦੀਆਂ ਹਨ ਅਤੇ ਰਾਜਾਂ ਵਿੱਚ ਫ਼ਰਕ ਹੁੰਦਾ ਹੈ। ਜੇ ਤਾਰੀਖ਼ ਛੁੱਟੀ ਵਾਲੀ ਹੋਵੇ ਤਾਂ ਪਹਿਲਾਂ ਭੁਗਤਾਨ ਜਾਂ ਫ਼ਾਈਲ ਕਰੋ। ਕਿਸੇ ਤਾਰੀਖ਼ ਉੱਤੇ ਭਰੋਸਾ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਸਰਕਾਰੀ ਪੋਰਟਲ ਜਾਂ ਆਪਣੇ ਲੇਖਾਕਾਰ ਤੋਂ ਪੁਸ਼ਟੀ ਕਰੋ। ਦਿੱਤੇ ਜੁਰਮਾਨੇ ਸਿਰਫ਼ ਸੰਕੇਤਕ ਹਨ।');
+D('Already filed or paid all the overdue items? Mark them done','क्या सभी बीती तारीख़ वाले काम फ़ाइल या भुगतान हो चुके हैं? उन्हें हो गया चिह्नित करें','ਕੀ ਸਾਰੇ ਲੰਘੇ ਕੰਮ ਫ਼ਾਈਲ ਜਾਂ ਭੁਗਤਾਨ ਹੋ ਚੁੱਕੇ ਹਨ? ਉਨ੍ਹਾਂ ਨੂੰ ਹੋ ਗਿਆ ਵਜੋਂ ਚਿੰਨ੍ਹਿਤ ਕਰੋ');
+D('Mark all {n} overdue items as done? Do this only if you have already filed or paid them.','सभी {n} बीती तारीख़ वाले काम हो गया चिह्नित करें? ऐसा तभी करें जब आप उन्हें फ़ाइल या भुगतान कर चुके हों।','ਸਾਰੇ {n} ਲੰਘੇ ਕੰਮ ਹੋ ਗਿਆ ਚਿੰਨ੍ਹਿਤ ਕਰਨੇ ਹਨ? ਇਹ ਤਾਂ ਹੀ ਕਰੋ ਜੇ ਤੁਸੀਂ ਉਨ੍ਹਾਂ ਨੂੰ ਫ਼ਾਈਲ ਜਾਂ ਭੁਗਤਾਨ ਕਰ ਚੁੱਕੇ ਹੋ।');
+D('Your business: tell the app what applies to you','आपका कारोबार: ऐप को बताएँ कि आप पर क्या लागू होता है','ਤੁਹਾਡਾ ਕਾਰੋਬਾਰ: ਐਪ ਨੂੰ ਦੱਸੋ ਕਿ ਤੁਹਾਡੇ ਉੱਤੇ ਕੀ ਲਾਗੂ ਹੁੰਦਾ ਹੈ');
+D('Only the dates that apply to you are shown. You can change any answer later.','केवल वही तारीख़ें दिखाई जाती हैं जो आप पर लागू हैं। आप कोई भी उत्तर बाद में बदल सकते हैं।','ਸਿਰਫ਼ ਉਹੀ ਤਾਰੀਖ਼ਾਂ ਦਿਖਾਈਆਂ ਜਾਂਦੀਆਂ ਹਨ ਜੋ ਤੁਹਾਡੇ ਉੱਤੇ ਲਾਗੂ ਹਨ। ਤੁਸੀਂ ਕੋਈ ਵੀ ਜਵਾਬ ਬਾਅਦ ਵਿੱਚ ਬਦਲ ਸਕਦੇ ਹੋ।');
+D('What type of business is it?','कारोबार किस प्रकार का है?','ਕਾਰੋਬਾਰ ਕਿਸ ਕਿਸਮ ਦਾ ਹੈ?');
+D('Proprietorship / individual','एकल स्वामित्व / व्यक्ति','ਇਕੱਲ-ਮਾਲਕੀ / ਵਿਅਕਤੀ');
+D('Partnership firm','साझेदारी फ़र्म','ਭਾਈਵਾਲੀ ਫ਼ਰਮ');
+D('LLP','LLP','LLP');
+D('Company (Private / Public Limited)','कंपनी (प्राइवेट / पब्लिक लिमिटेड)','ਕੰਪਨੀ (ਪ੍ਰਾਈਵੇਟ / ਪਬਲਿਕ ਲਿਮਿਟੇਡ)');
+D('GST','GST','GST');
+D('Not registered for GST','GST में पंजीकृत नहीं','GST ਵਿੱਚ ਰਜਿਸਟਰ ਨਹੀਂ');
+D('Regular, returns every month','नियमित, हर महीने रिटर्न','ਨਿਯਮਿਤ, ਹਰ ਮਹੀਨੇ ਰਿਟਰਨ');
+D('Regular, quarterly returns (QRMP)','नियमित, तिमाही रिटर्न (QRMP)','ਨਿਯਮਿਤ, ਤਿਮਾਹੀ ਰਿਟਰਨ (QRMP)');
+D('Composition scheme','कंपोज़िशन योजना','ਕੰਪੋਜ਼ੀਸ਼ਨ ਸਕੀਮ');
+D('Quarterly GSTR-3B date','तिमाही GSTR-3B की तारीख़','ਤਿਮਾਹੀ GSTR-3B ਦੀ ਤਾਰੀਖ਼');
+D('22nd (Maharashtra, Gujarat, Karnataka, Tamil Nadu, Kerala, Andhra, Telangana, MP, Chhattisgarh, Goa and some territories)','22 तारीख़ (महाराष्ट्र, गुजरात, कर्नाटक, तमिलनाडु, केरल, आंध्र, तेलंगाना, मध्य प्रदेश, छत्तीसगढ़, गोवा और कुछ केंद्र शासित प्रदेश)','22 ਤਾਰੀਖ਼ (ਮਹਾਰਾਸ਼ਟਰ, ਗੁਜਰਾਤ, ਕਰਨਾਟਕ, ਤਾਮਿਲਨਾਡੂ, ਕੇਰਲ, ਆਂਧਰਾ, ਤੇਲੰਗਾਨਾ, ਮੱਧ ਪ੍ਰਦੇਸ਼, ਛੱਤੀਸਗੜ੍ਹ, ਗੋਆ ਅਤੇ ਕੁਝ ਕੇਂਦਰ ਸ਼ਾਸਿਤ ਪ੍ਰਦੇਸ਼)');
+D('24th (all other states, for example Haryana, Delhi, Punjab, Uttar Pradesh)','24 तारीख़ (अन्य सभी राज्य, जैसे हरियाणा, दिल्ली, पंजाब, उत्तर प्रदेश)','24 ਤਾਰੀਖ਼ (ਬਾਕੀ ਸਾਰੇ ਰਾਜ, ਜਿਵੇਂ ਹਰਿਆਣਾ, ਦਿੱਲੀ, ਪੰਜਾਬ, ਉੱਤਰ ਪ੍ਰਦੇਸ਼)');
+D('My GST turnover is above ₹5 crore (GSTR-9C needed)','मेरा GST टर्नओवर ₹5 करोड़ से अधिक है (GSTR-9C चाहिए)','ਮੇਰਾ GST ਟਰਨਓਵਰ ₹5 ਕਰੋੜ ਤੋਂ ਵੱਧ ਹੈ (GSTR-9C ਲੋੜੀਂਦਾ)');
+D('I deduct TDS (salary, rent, contractor or professional fees)','मैं TDS काटता हूँ (वेतन, किराया, ठेकेदार या पेशेवर शुल्क)','ਮੈਂ TDS ਕੱਟਦਾ ਹਾਂ (ਤਨਖ਼ਾਹ, ਕਿਰਾਇਆ, ਠੇਕੇਦਾਰ ਜਾਂ ਪੇਸ਼ੇਵਰ ਫ਼ੀਸ)');
+D('Advance tax','अग्रिम कर','ਅਗਾਊਂ ਕਰ');
+D('Yes: tax for the year will be ₹10,000 or more','हाँ: वर्ष का कर ₹10,000 या अधिक होगा','ਹਾਂ: ਸਾਲ ਦਾ ਕਰ ₹10,000 ਜਾਂ ਵੱਧ ਹੋਵੇਗਾ');
+D('Yes: presumptive scheme (one payment by 15 March)','हाँ: अनुमानित योजना (15 मार्च तक एक भुगतान)','ਹਾਂ: ਅਨੁਮਾਨਿਤ ਸਕੀਮ (15 ਮਾਰਚ ਤੱਕ ਇੱਕ ਭੁਗਤਾਨ)');
+D('No: tax will be under ₹10,000','नहीं: कर ₹10,000 से कम होगा','ਨਹੀਂ: ਕਰ ₹10,000 ਤੋਂ ਘੱਟ ਹੋਵੇਗਾ');
+D('Estimated tax for the year (₹), to show the advance tax amounts','वर्ष का अनुमानित कर (₹), ताकि अग्रिम कर की राशि दिखे','ਸਾਲ ਦਾ ਅੰਦਾਜ਼ਨ ਕਰ (₹), ਤਾਂ ਜੋ ਅਗਾਊਂ ਕਰ ਦੀ ਰਕਮ ਦਿਸੇ');
+D('Tax audit applies to me (for example turnover above ₹1 crore, or ₹10 crore if cash is under 5%)','मुझ पर कर लेखा-परीक्षा लागू है (जैसे टर्नओवर ₹1 करोड़ से अधिक, या नकद 5% से कम हो तो ₹10 करोड़)','ਮੇਰੇ ਉੱਤੇ ਕਰ ਆਡਿਟ ਲਾਗੂ ਹੈ (ਜਿਵੇਂ ਟਰਨਓਵਰ ₹1 ਕਰੋੜ ਤੋਂ ਵੱਧ, ਜਾਂ ਨਕਦ 5% ਤੋਂ ਘੱਟ ਹੋਵੇ ਤਾਂ ₹10 ਕਰੋੜ)');
+D('I have 20 or more employees (provident fund)','मेरे यहाँ 20 या अधिक कर्मचारी हैं (भविष्य निधि)','ਮੇਰੇ ਕੋਲ 20 ਜਾਂ ਵੱਧ ਕਰਮਚਾਰੀ ਹਨ (ਪ੍ਰਾਵੀਡੈਂਟ ਫ਼ੰਡ)');
+D('I have employees earning up to ₹21,000 a month (ESI)','मेरे यहाँ ऐसे कर्मचारी हैं जो महीने में ₹21,000 तक कमाते हैं (ESI)','ਮੇਰੇ ਕੋਲ ਅਜਿਹੇ ਕਰਮਚਾਰੀ ਹਨ ਜੋ ਮਹੀਨੇ ਵਿੱਚ ₹21,000 ਤੱਕ ਕਮਾਉਂਦੇ ਹਨ (ESI)');
+D('Professional tax: day of the month it is paid (0 if your state has none)','पेशेवर कर: महीने का वह दिन जब भुगतान होता है (आपके राज्य में न हो तो 0)','ਪੇਸ਼ੇਵਰ ਕਰ: ਮਹੀਨੇ ਦਾ ਉਹ ਦਿਨ ਜਦੋਂ ਭੁਗਤਾਨ ਹੁੰਦਾ ਹੈ (ਤੁਹਾਡੇ ਰਾਜ ਵਿੱਚ ਨਾ ਹੋਵੇ ਤਾਂ 0)');
+D('I buy goods or services from micro or small (Udyam) suppliers','मैं सूक्ष्म या लघु (उद्यम) आपूर्तिकर्ताओं से माल या सेवाएँ खरीदता हूँ','ਮੈਂ ਸੂਖਮ ਜਾਂ ਛੋਟੇ (ਉਦਯਮ) ਸਪਲਾਇਰਾਂ ਤੋਂ ਮਾਲ ਜਾਂ ਸੇਵਾਵਾਂ ਖ਼ਰੀਦਦਾ ਹਾਂ');
+D('Day of the month your bank wants the stock and debtors statement (0 if none)','महीने का वह दिन जब बैंक को स्टॉक और देनदार विवरण चाहिए (न हो तो 0)','ਮਹੀਨੇ ਦਾ ਉਹ ਦਿਨ ਜਦੋਂ ਬੈਂਕ ਨੂੰ ਸਟਾਕ ਅਤੇ ਦੇਣਦਾਰ ਵੇਰਵਾ ਚਾਹੀਦਾ ਹੈ (ਨਾ ਹੋਵੇ ਤਾਂ 0)');
+D('Save and show my dates','सहेजें और मेरी तारीख़ें दिखाएँ','ਸੰਭਾਲੋ ਅਤੇ ਮੇਰੀਆਂ ਤਾਰੀਖ਼ਾਂ ਦਿਖਾਓ');
+D('Fill my answers from my books','मेरी बही से मेरे उत्तर भरें','ਮੇਰੀ ਬਹੀ ਤੋਂ ਮੇਰੇ ਜਵਾਬ ਭਰੋ');
+D('Filled from your books:','आपकी बही से भरा गया:','ਤੁਹਾਡੀ ਬਹੀ ਤੋਂ ਭਰਿਆ ਗਿਆ:');
+D('Nothing to change: your answers already match your books.','बदलने को कुछ नहीं: आपके उत्तर आपकी बही से मेल खाते हैं।','ਬਦਲਣ ਲਈ ਕੁਝ ਨਹੀਂ: ਤੁਹਾਡੇ ਜਵਾਬ ਤੁਹਾਡੀ ਬਹੀ ਨਾਲ ਮੇਲ ਖਾਂਦੇ ਹਨ।');
+D('GST number found','GST नंबर मिला','GST ਨੰਬਰ ਮਿਲਿਆ');
+D('TDS entries found','TDS प्रविष्टियाँ मिलीं','TDS ਐਂਟਰੀਆਂ ਮਿਲੀਆਂ');
+D('20 or more employees','20 या अधिक कर्मचारी','20 ਜਾਂ ਵੱਧ ਕਰਮਚਾਰੀ');
+D('employees with ESI','ESI वाले कर्मचारी','ESI ਵਾਲੇ ਕਰਮਚਾਰੀ');
+D('sales above ₹5 crore','बिक्री ₹5 करोड़ से अधिक','ਵਿਕਰੀ ₹5 ਕਰੋੜ ਤੋਂ ਵੱਧ');
+D('sales above ₹1 crore (tax audit may apply)','बिक्री ₹1 करोड़ से अधिक (कर लेखा-परीक्षा लागू हो सकती है)','ਵਿਕਰੀ ₹1 ਕਰੋੜ ਤੋਂ ਵੱਧ (ਕਰ ਆਡਿਟ ਲਾਗੂ ਹੋ ਸਕਦਾ ਹੈ)');
+D('suppliers marked as micro or small','सूक्ष्म या लघु चिह्नित आपूर्तिकर्ता','ਸੂਖਮ ਜਾਂ ਛੋਟੇ ਵਜੋਂ ਚਿੰਨ੍ਹਿਤ ਸਪਲਾਇਰ');
+D('Show','दिखाएँ','ਦਿਖਾਓ');
+D('next 30 days','अगले 30 दिन','ਅਗਲੇ 30 ਦਿਨ');
+D('next 90 days','अगले 90 दिन','ਅਗਲੇ 90 ਦਿਨ');
+D('next 12 months','अगले 12 महीने','ਅਗਲੇ 12 ਮਹੀਨੇ');
+D('show done items','हो चुके काम दिखाएँ','ਹੋ ਚੁੱਕੇ ਕੰਮ ਦਿਖਾਓ');
+D('Copy this list','यह सूची कॉपी करें','ਇਹ ਸੂਚੀ ਕਾਪੀ ਕਰੋ');
+D('Your dates','आपकी तारीख़ें','ਤੁਹਾਡੀਆਂ ਤਾਰੀਖ਼ਾਂ');
+D('Nothing is due in this period. Tap Show to look further ahead, or answer the questions above if no dates appear.','इस अवधि में कुछ देय नहीं है। आगे देखने के लिए "दिखाएँ" दबाएँ, या कोई तारीख़ न दिखे तो ऊपर के प्रश्नों के उत्तर दें।','ਇਸ ਸਮੇਂ ਵਿੱਚ ਕੁਝ ਦੇਣਯੋਗ ਨਹੀਂ। ਅੱਗੇ ਵੇਖਣ ਲਈ "ਦਿਖਾਓ" ਦਬਾਓ, ਜਾਂ ਕੋਈ ਤਾਰੀਖ਼ ਨਾ ਦਿਸੇ ਤਾਂ ਉੱਤੇ ਦੇ ਸਵਾਲਾਂ ਦੇ ਜਵਾਬ ਦਿਓ।');
+D('Done on {d}','{d} को हो गया','{d} ਨੂੰ ਹੋ ਗਿਆ');
+D('Marked as done','हो गया चिह्नित','ਹੋ ਗਿਆ ਚਿੰਨ੍ਹਿਤ');
+D('{n} day(s) overdue','{n} दिन की देरी','{n} ਦਿਨ ਦੀ ਦੇਰੀ');
+D('Due today','आज देय','ਅੱਜ ਦੇਣਯੋਗ');
+D('Due tomorrow','कल देय','ਕੱਲ੍ਹ ਦੇਣਯੋਗ');
+D('In {n} days','{n} दिन में','{n} ਦਿਨਾਂ ਵਿੱਚ');
+D('Where: {x}','कहाँ: {x}','ਕਿੱਥੇ: {x}');
+D('Undo','वापस करें','ਵਾਪਸ ਕਰੋ');
+D('✔ Done','✔ हो गया','✔ ਹੋ ਗਿਆ');
+D('My item','मेरी प्रविष्टि','ਮੇਰੀ ਐਂਟਰੀ');
+D('(good practice)','(अच्छी आदत)','(ਚੰਗੀ ਆਦਤ)');
+D('From your books:','आपकी बही से:','ਤੁਹਾਡੀ ਬਹੀ ਤੋਂ:');
+D('Add my own date','अपनी तारीख़ जोड़ें','ਆਪਣੀ ਤਾਰੀਖ਼ ਜੋੜੋ');
+D('Use it for licences and renewals that differ by state or business: shop and establishment licence, trade licence, FSSAI, pollution consent, fire NOC, factory licence, insurance, bank limit renewal, rent agreement.','इसे उन लाइसेंस और नवीनीकरण के लिए उपयोग करें जो राज्य या कारोबार के अनुसार अलग होते हैं: दुकान और प्रतिष्ठान लाइसेंस, ट्रेड लाइसेंस, FSSAI, प्रदूषण सहमति, अग्निशमन NOC, फ़ैक्टरी लाइसेंस, बीमा, बैंक सीमा नवीनीकरण, किराया समझौता।','ਇਸ ਨੂੰ ਉਨ੍ਹਾਂ ਲਾਇਸੈਂਸਾਂ ਅਤੇ ਨਵਿਆਉਣ ਲਈ ਵਰਤੋ ਜੋ ਰਾਜ ਜਾਂ ਕਾਰੋਬਾਰ ਅਨੁਸਾਰ ਵੱਖ ਹੁੰਦੇ ਹਨ: ਦੁਕਾਨ ਤੇ ਅਦਾਰਾ ਲਾਇਸੈਂਸ, ਟਰੇਡ ਲਾਇਸੈਂਸ, FSSAI, ਪ੍ਰਦੂਸ਼ਣ ਸਹਿਮਤੀ, ਅੱਗ ਬੁਝਾਊ NOC, ਫ਼ੈਕਟਰੀ ਲਾਇਸੈਂਸ, ਬੀਮਾ, ਬੈਂਕ ਹੱਦ ਨਵਿਆਉਣਾ, ਕਿਰਾਇਆ ਸਮਝੌਤਾ।');
+D('What is due?','क्या देय है?','ਕੀ ਦੇਣਯੋਗ ਹੈ?');
+D('e.g. FSSAI licence renewal','जैसे FSSAI लाइसेंस नवीनीकरण','ਜਿਵੇਂ FSSAI ਲਾਇਸੈਂਸ ਨਵਿਆਉਣਾ');
+D('Date','तारीख़','ਤਾਰੀਖ਼');
+D('Repeats','दोहराव','ਦੁਹਰਾਓ');
+D('Does not repeat','दोहराया नहीं जाता','ਦੁਹਰਾਇਆ ਨਹੀਂ ਜਾਂਦਾ');
+D('Every month','हर महीने','ਹਰ ਮਹੀਨੇ');
+D('Every quarter','हर तिमाही','ਹਰ ਤਿਮਾਹੀ');
+D('Every year','हर साल','ਹਰ ਸਾਲ');
+D('Note (optional)','टिप्पणी (वैकल्पिक)','ਨੋਟ (ਚੋਣਵਾਂ)');
+D('e.g. apply 30 days before','जैसे 30 दिन पहले आवेदन करें','ਜਿਵੇਂ 30 ਦਿਨ ਪਹਿਲਾਂ ਅਰਜ਼ੀ ਦਿਓ');
+D('Add','जोड़ें','ਜੋੜੋ');
+D('My dates','मेरी तारीख़ें','ਮੇਰੀਆਂ ਤਾਰੀਖ਼ਾਂ');
+D('Remove','हटाएँ','ਹਟਾਓ');
+D('every month','हर महीने','ਹਰ ਮਹੀਨੇ');
+D('every quarter','हर तिमाही','ਹਰ ਤਿਮਾਹੀ');
+D('every year','हर साल','ਹਰ ਸਾਲ');
+D('Micro and small suppliers (Section 43B(h))','सूक्ष्म और लघु आपूर्तिकर्ता (धारा 43B(h))','ਸੂਖਮ ਅਤੇ ਛੋਟੇ ਸਪਲਾਇਰ (ਧਾਰਾ 43B(h))');
+D('Tick the suppliers that have Udyam registration as micro or small enterprises. The app then counts their unpaid bills beyond the time limit.','उन आपूर्तिकर्ताओं पर टिक करें जिनका उद्यम पंजीकरण सूक्ष्म या लघु उद्यम के रूप में है। तब ऐप समय-सीमा से अधिक के उनके अवैतनिक बिल गिनता है।','ਉਨ੍ਹਾਂ ਸਪਲਾਇਰਾਂ ਉੱਤੇ ਟਿੱਕ ਕਰੋ ਜਿਨ੍ਹਾਂ ਦੀ ਉਦਯਮ ਰਜਿਸਟ੍ਰੇਸ਼ਨ ਸੂਖਮ ਜਾਂ ਛੋਟੇ ਉੱਦਮ ਵਜੋਂ ਹੈ। ਫਿਰ ਐਪ ਸਮਾਂ-ਸੀਮਾ ਤੋਂ ਵੱਧ ਦੇ ਉਨ੍ਹਾਂ ਦੇ ਅਣਚੁਕਾਏ ਬਿੱਲ ਗਿਣਦੀ ਹੈ।');
+D('Time limit for payment','भुगतान की समय-सीमा','ਭੁਗਤਾਨ ਦੀ ਸਮਾਂ-ਸੀਮਾ');
+D('45 days (written agreement)','45 दिन (लिखित समझौता)','45 ਦਿਨ (ਲਿਖਤੀ ਸਮਝੌਤਾ)');
+D('15 days (no written agreement)','15 दिन (लिखित समझौता नहीं)','15 ਦਿਨ (ਲਿਖਤੀ ਸਮਝੌਤਾ ਨਹੀਂ)');
+D('No supplier ledgers yet. Add suppliers in Ledgers first.','अभी कोई आपूर्तिकर्ता खाता नहीं है। पहले खाता-बही में आपूर्तिकर्ता जोड़ें।','ਹੁਣ ਤੱਕ ਕੋਈ ਸਪਲਾਇਰ ਖਾਤਾ ਨਹੀਂ। ਪਹਿਲਾਂ ਖਾਤਾ-ਬਹੀ ਵਿੱਚ ਸਪਲਾਇਰ ਜੋੜੋ।');
+D('Figures from your books','आपकी बही के आँकड़े','ਤੁਹਾਡੀ ਬਹੀ ਦੇ ਅੰਕੜੇ');
+D('These come from the vouchers you have entered. They help you fill the returns and the payments. Check them against your own records before you file.','ये आपके दर्ज किए वाउचरों से आते हैं। ये रिटर्न भरने और भुगतान करने में मदद करते हैं। फ़ाइल करने से पहले इन्हें अपने रिकॉर्ड से मिलाएँ।','ਇਹ ਤੁਹਾਡੇ ਦਰਜ ਕੀਤੇ ਵਾਊਚਰਾਂ ਤੋਂ ਆਉਂਦੇ ਹਨ। ਇਹ ਰਿਟਰਨ ਭਰਨ ਅਤੇ ਭੁਗਤਾਨ ਕਰਨ ਵਿੱਚ ਮਦਦ ਕਰਦੇ ਹਨ। ਫ਼ਾਈਲ ਕਰਨ ਤੋਂ ਪਹਿਲਾਂ ਇਨ੍ਹਾਂ ਨੂੰ ਆਪਣੇ ਰਿਕਾਰਡ ਨਾਲ ਮਿਲਾਓ।');
+D('Sales so far this year','इस वर्ष अब तक की बिक्री','ਇਸ ਸਾਲ ਹੁਣ ਤੱਕ ਦੀ ਵਿਕਰੀ');
+D('Profit before tax so far','अब तक कर से पहले का लाभ','ਹੁਣ ਤੱਕ ਕਰ ਤੋਂ ਪਹਿਲਾਂ ਦਾ ਮੁਨਾਫ਼ਾ');
+D('GST by month','महीने के अनुसार GST','ਮਹੀਨੇ ਅਨੁਸਾਰ GST');
+D('Month','महीना','ਮਹੀਨਾ');
+D('Taxable sales','करयोग्य बिक्री','ਕਰਯੋਗ ਵਿਕਰੀ');
+D('Output tax','आउटपुट कर','ਆਉਟਪੁੱਟ ਕਰ');
+D('Input credit','इनपुट क्रेडिट','ਇਨਪੁੱਟ ਕ੍ਰੈਡਿਟ');
+D('Net payable','शुद्ध देय','ਸ਼ੁੱਧ ਦੇਣਯੋਗ');
+D('Payroll by month','महीने के अनुसार वेतन','ਮਹੀਨੇ ਅਨੁਸਾਰ ਤਨਖ਼ਾਹ');
+D('PF (employee + employer)','PF (कर्मचारी + नियोक्ता)','PF (ਕਰਮਚਾਰੀ + ਮਾਲਕ)');
+D('ESI','ESI','ESI');
+D('TDS on salary','वेतन पर TDS','ਤਨਖ਼ਾਹ ਉੱਤੇ TDS');
+D('No salary has been posted yet.','अभी तक कोई वेतन दर्ज नहीं हुआ।','ਹੁਣ ਤੱਕ ਕੋਈ ਤਨਖ਼ਾਹ ਦਰਜ ਨਹੀਂ ਹੋਈ।');
+D('Dues to micro and small suppliers beyond the time limit (today)','समय-सीमा से अधिक सूक्ष्म और लघु आपूर्तिकर्ताओं की देनदारी (आज)','ਸਮਾਂ-ਸੀਮਾ ਤੋਂ ਵੱਧ ਸੂਖਮ ਅਤੇ ਛੋਟੇ ਸਪਲਾਇਰਾਂ ਦੀ ਦੇਣਦਾਰੀ (ਅੱਜ)');
+D('Supplier','आपूर्तिकर्ता','ਸਪਲਾਇਰ');
+D('Bill','बिल','ਬਿੱਲ');
+D('Bill date','बिल की तारीख़','ਬਿੱਲ ਦੀ ਤਾਰੀਖ਼');
+D('Days','दिन','ਦਿਨ');
+D('Amount','राशि','ਰਕਮ');
+D('Nothing is overdue for the suppliers you marked.','आपके चिह्नित आपूर्तिकर्ताओं की कोई देनदारी समय-सीमा से अधिक नहीं है।','ਤੁਹਾਡੇ ਚਿੰਨ੍ਹਿਤ ਸਪਲਾਇਰਾਂ ਦੀ ਕੋਈ ਦੇਣਦਾਰੀ ਸਮਾਂ-ਸੀਮਾ ਤੋਂ ਵੱਧ ਨਹੀਂ।');
+D('TDS tracker','TDS ट्रैकर','TDS ਟਰੈਕਰ');
+D('Deducted','काटा गया','ਕੱਟਿਆ ਗਿਆ');
+D('Deposited','जमा किया गया','ਜਮ੍ਹਾਂ ਕੀਤਾ ਗਿਆ');
+D('Still to deposit','जमा करना बाकी','ਜਮ੍ਹਾਂ ਕਰਨਾ ਬਾਕੀ');
+D('Download figures (CSV)','आँकड़े डाउनलोड करें (CSV)','ਅੰਕੜੇ ਡਾਊਨਲੋਡ ਕਰੋ (CSV)');
+D('Saved. Your dates are shown below.','सहेजा गया। आपकी तारीख़ें नीचे दिखाई गई हैं।','ਸੰਭਾਲਿਆ ਗਿਆ। ਤੁਹਾਡੀਆਂ ਤਾਰੀਖ਼ਾਂ ਹੇਠਾਂ ਦਿਖਾਈਆਂ ਗਈਆਂ ਹਨ।');
+D('Overdue items marked as done','बीती तारीख़ वाले काम हो गया चिह्नित किए गए','ਲੰਘੇ ਕੰਮ ਹੋ ਗਿਆ ਚਿੰਨ੍ਹਿਤ ਕੀਤੇ ਗਏ');
+D('Write what is due and pick a date','लिखें क्या देय है और तारीख़ चुनें','ਲਿਖੋ ਕੀ ਦੇਣਯੋਗ ਹੈ ਅਤੇ ਤਾਰੀਖ਼ ਚੁਣੋ');
+D('Added','जोड़ा गया','ਜੋੜਿਆ ਗਿਆ');
+D('List copied. Paste it in WhatsApp or e-mail.','सूची कॉपी हो गई। इसे WhatsApp या ई-मेल में पेस्ट करें।','ਸੂਚੀ ਕਾਪੀ ਹੋ ਗਈ। ਇਸਨੂੰ WhatsApp ਜਾਂ ਈ-ਮੇਲ ਵਿੱਚ ਪੇਸਟ ਕਰੋ।');
+D('Could not copy','कॉपी नहीं हो सका','ਕਾਪੀ ਨਹੀਂ ਹੋ ਸਕੀ');
+D('Compliance dates: ','अनुपालन तारीख़ें: ','ਪਾਲਣਾ ਤਾਰੀਖ਼ਾਂ: ');
+D('See which GST, TDS, tax, provident fund and licence dates apply to your business. Answer a few questions once.','देखें कि आपके कारोबार पर GST, TDS, कर, भविष्य निधि और लाइसेंस की कौन-सी तारीख़ें लागू हैं। कुछ प्रश्नों के उत्तर एक बार दें।','ਵੇਖੋ ਕਿ ਤੁਹਾਡੇ ਕਾਰੋਬਾਰ ਉੱਤੇ GST, TDS, ਕਰ, ਪ੍ਰਾਵੀਡੈਂਟ ਫ਼ੰਡ ਅਤੇ ਲਾਇਸੈਂਸ ਦੀਆਂ ਕਿਹੜੀਆਂ ਤਾਰੀਖ਼ਾਂ ਲਾਗੂ ਹਨ। ਕੁਝ ਸਵਾਲਾਂ ਦੇ ਜਵਾਬ ਇੱਕ ਵਾਰ ਦਿਓ।');
+D('Set up my compliance dates','मेरी अनुपालन तारीख़ें तैयार करें','ਮੇਰੀਆਂ ਪਾਲਣਾ ਤਾਰੀਖ਼ਾਂ ਤਿਆਰ ਕਰੋ');
+D('Compliance dates','अनुपालन तारीख़ें','ਪਾਲਣਾ ਤਾਰੀਖ਼ਾਂ');
+D('overdue (last 60 days)','बीती तारीख़ (पिछले 60 दिन)','ਲੰਘੀਆਂ ਤਾਰੀਖ਼ਾਂ (ਪਿਛਲੇ 60 ਦਿਨ)');
+D('due in 7 days','7 दिन में देय','7 ਦਿਨਾਂ ਵਿੱਚ ਦੇਣਯੋਗ');
+D('in 30 days','30 दिन में','30 ਦਿਨਾਂ ਵਿੱਚ');
+D('Next:','अगला:','ਅਗਲਾ:');
+D('on','को','ਨੂੰ');
+D('Open the calendar','कैलेंडर खोलें','ਕੈਲੰਡਰ ਖੋਲ੍ਹੋ');
+/* categories and places */
+D('GST','GST','GST');D('TDS','TDS','TDS');D('Income tax','आयकर','ਆਮਦਨ ਕਰ');D('Labour','श्रम','ਕਿਰਤ');D('MSME','MSME','MSME');D('Company','कंपनी','ਕੰਪਨੀ');D('Bank','बैंक','ਬੈਂਕ');D('Licence','लाइसेंस','ਲਾਇਸੈਂਸ');
+D('GST portal','GST पोर्टल','GST ਪੋਰਟਲ');D('Challan 281','चालान 281','ਚਲਾਨ 281');D('TRACES / income-tax portal','TRACES / आयकर पोर्टल','TRACES / ਆਮਦਨ ਕਰ ਪੋਰਟਲ');D('Income-tax portal','आयकर पोर्टल','ਆਮਦਨ ਕਰ ਪੋਰਟਲ');D('TRACES','TRACES','TRACES');D('EPFO portal','EPFO पोर्टल','EPFO ਪੋਰਟਲ');D('ESIC portal','ESIC पोर्टल','ESIC ਪੋਰਟਲ');D('State portal','राज्य पोर्टल','ਰਾਜ ਪੋਰਟਲ');D('MCA portal','MCA पोर्टल','MCA ਪੋਰਟਲ');D('Udyam portal','उद्यम पोर्टल','ਉਦਯਮ ਪੋਰਟਲ');D('Companies Act','कंपनी अधिनियम','ਕੰਪਨੀ ਐਕਟ');D('Section 43B(h)','धारा 43B(h)','ਧਾਰਾ 43B(h)');
+/* rule titles */
+D('GSTR-1: sales return','GSTR-1: बिक्री रिटर्न','GSTR-1: ਵਿਕਰੀ ਰਿਟਰਨ');
+D('GSTR-3B: summary return and tax payment','GSTR-3B: सारांश रिटर्न और कर भुगतान','GSTR-3B: ਸਾਰ ਰਿਟਰਨ ਅਤੇ ਕਰ ਭੁਗਤਾਨ');
+D('GSTR-1 (quarterly): sales return','GSTR-1 (तिमाही): बिक्री रिटर्न','GSTR-1 (ਤਿਮਾਹੀ): ਵਿਕਰੀ ਰਿਟਰਨ');
+D('GSTR-3B (quarterly): summary return and tax payment','GSTR-3B (तिमाही): सारांश रिटर्न और कर भुगतान','GSTR-3B (ਤਿਮਾਹੀ): ਸਾਰ ਰਿਟਰਨ ਅਤੇ ਕਰ ਭੁਗਤਾਨ');
+D('Pay the monthly tax with Form PMT-06 (QRMP)','फ़ॉर्म PMT-06 से मासिक कर भरें (QRMP)','ਫ਼ਾਰਮ PMT-06 ਨਾਲ ਮਹੀਨਾਵਾਰ ਕਰ ਭਰੋ (QRMP)');
+D('CMP-08: composition tax statement and payment','CMP-08: कंपोज़िशन कर विवरण और भुगतान','CMP-08: ਕੰਪੋਜ਼ੀਸ਼ਨ ਕਰ ਵੇਰਵਾ ਅਤੇ ਭੁਗਤਾਨ');
+D('GSTR-4: annual return (composition)','GSTR-4: वार्षिक रिटर्न (कंपोज़िशन)','GSTR-4: ਸਾਲਾਨਾ ਰਿਟਰਨ (ਕੰਪੋਜ਼ੀਸ਼ਨ)');
+D('GSTR-9: annual GST return','GSTR-9: वार्षिक GST रिटर्न','GSTR-9: ਸਾਲਾਨਾ GST ਰਿਟਰਨ');
+D('GSTR-9C: reconciliation statement','GSTR-9C: मिलान विवरण','GSTR-9C: ਮਿਲਾਨ ਵੇਰਵਾ');
+D('Deposit TDS / TCS deducted','काटा गया TDS / TCS जमा करें','ਕੱਟਿਆ ਗਿਆ TDS / TCS ਜਮ੍ਹਾਂ ਕਰੋ');
+D('TDS return (Form 24Q / 26Q)','TDS रिटर्न (फ़ॉर्म 24Q / 26Q)','TDS ਰਿਟਰਨ (ਫ਼ਾਰਮ 24Q / 26Q)');
+D('Give TDS certificates (Form 16A / 16)','TDS प्रमाणपत्र दें (फ़ॉर्म 16A / 16)','TDS ਸਰਟੀਫ਼ਿਕੇਟ ਦਿਓ (ਫ਼ਾਰਮ 16A / 16)');
+D('Advance tax: full amount (presumptive scheme)','अग्रिम कर: पूरी राशि (अनुमानित योजना)','ਅਗਾਊਂ ਕਰ: ਪੂਰੀ ਰਕਮ (ਅਨੁਮਾਨਿਤ ਸਕੀਮ)');
+D('Advance tax: total paid so far should be {p}','अग्रिम कर: अब तक कुल भुगतान {p} होना चाहिए','ਅਗਾਊਂ ਕਰ: ਹੁਣ ਤੱਕ ਕੁੱਲ ਭੁਗਤਾਨ {p} ਹੋਣਾ ਚਾਹੀਦਾ ਹੈ');
+D('Tax audit report','कर लेखा-परीक्षा रिपोर्ट','ਕਰ ਆਡਿਟ ਰਿਪੋਰਟ');
+D('Income-tax return','आयकर रिटर्न','ਆਮਦਨ ਕਰ ਰਿਟਰਨ');
+D('Provident fund: ECR and payment','भविष्य निधि: ECR और भुगतान','ਪ੍ਰਾਵੀਡੈਂਟ ਫ਼ੰਡ: ECR ਅਤੇ ਭੁਗਤਾਨ');
+D('ESI: contribution','ESI: अंशदान','ESI: ਯੋਗਦਾਨ');
+D('Professional tax payment','पेशेवर कर भुगतान','ਪੇਸ਼ੇਵਰ ਕਰ ਭੁਗਤਾਨ');
+D('Pay micro and small suppliers: clear dues older than 45 days (15 days if no written agreement) before year end','सूक्ष्म और लघु आपूर्तिकर्ताओं को भुगतान करें: वर्ष के अंत से पहले 45 दिन (लिखित समझौता न हो तो 15 दिन) से पुरानी देनदारी चुकाएँ','ਸੂਖਮ ਅਤੇ ਛੋਟੇ ਸਪਲਾਇਰਾਂ ਨੂੰ ਭੁਗਤਾਨ ਕਰੋ: ਸਾਲ ਦੇ ਅੰਤ ਤੋਂ ਪਹਿਲਾਂ 45 ਦਿਨ (ਲਿਖਤੀ ਸਮਝੌਤਾ ਨਾ ਹੋਵੇ ਤਾਂ 15 ਦਿਨ) ਤੋਂ ਪੁਰਾਣੀ ਦੇਣਦਾਰੀ ਚੁਕਾਓ');
+D('Form MSME-1: half-yearly return on dues to micro and small suppliers','फ़ॉर्म MSME-1: सूक्ष्म और लघु आपूर्तिकर्ताओं की देनदारी पर छमाही रिटर्न','ਫ਼ਾਰਮ MSME-1: ਸੂਖਮ ਅਤੇ ਛੋਟੇ ਸਪਲਾਇਰਾਂ ਦੀ ਦੇਣਦਾਰੀ ਉੱਤੇ ਛਿਮਾਹੀ ਰਿਟਰਨ');
+D('Check your Udyam registration: details, investment and turnover','अपना उद्यम पंजीकरण जाँचें: विवरण, निवेश और टर्नओवर','ਆਪਣੀ ਉਦਯਮ ਰਜਿਸਟ੍ਰੇਸ਼ਨ ਜਾਂਚੋ: ਵੇਰਵੇ, ਨਿਵੇਸ਼ ਅਤੇ ਟਰਨਓਵਰ');
+D('DIR-3 KYC for every director','हर निदेशक के लिए DIR-3 KYC','ਹਰ ਡਾਇਰੈਕਟਰ ਲਈ DIR-3 KYC');
+D('Annual general meeting (latest date)','वार्षिक आम बैठक (अंतिम तारीख़)','ਸਾਲਾਨਾ ਆਮ ਮੀਟਿੰਗ (ਆਖ਼ਰੀ ਤਾਰੀਖ਼)');
+D('AOC-4: financial statements (30 days after the AGM)','AOC-4: वित्तीय विवरण (AGM के 30 दिन बाद)','AOC-4: ਵਿੱਤੀ ਵੇਰਵੇ (AGM ਤੋਂ 30 ਦਿਨ ਬਾਅਦ)');
+D('MGT-7: annual return (60 days after the AGM)','MGT-7: वार्षिक रिटर्न (AGM के 60 दिन बाद)','MGT-7: ਸਾਲਾਨਾ ਰਿਟਰਨ (AGM ਤੋਂ 60 ਦਿਨ ਬਾਅਦ)');
+D('LLP Form 11: annual return','LLP फ़ॉर्म 11: वार्षिक रिटर्न','LLP ਫ਼ਾਰਮ 11: ਸਾਲਾਨਾ ਰਿਟਰਨ');
+D('LLP Form 8: statement of account and solvency','LLP फ़ॉर्म 8: लेखा और शोधन-क्षमता विवरण','LLP ਫ਼ਾਰਮ 8: ਲੇਖਾ ਅਤੇ ਸ਼ੋਧਨ-ਸਮਰੱਥਾ ਵੇਰਵਾ');
+D('Send the stock and debtors statement to the bank','बैंक को स्टॉक और देनदार विवरण भेजें','ਬੈਂਕ ਨੂੰ ਸਟਾਕ ਅਤੇ ਦੇਣਦਾਰ ਵੇਰਵਾ ਭੇਜੋ');
+/* rule notes */
+D('Late fee per day.','प्रतिदिन विलंब शुल्क।','ਪ੍ਰਤੀ ਦਿਨ ਦੇਰੀ ਫ਼ੀਸ।');
+D('Late fee per day and interest at 18% a year on tax paid late.','प्रतिदिन विलंब शुल्क और देर से भरे कर पर 18% वार्षिक ब्याज।','ਪ੍ਰਤੀ ਦਿਨ ਦੇਰੀ ਫ਼ੀਸ ਅਤੇ ਦੇਰ ਨਾਲ ਭਰੇ ਕਰ ਉੱਤੇ 18% ਸਾਲਾਨਾ ਵਿਆਜ।');
+D('Due on the 22nd or 24th, by your state. Late fee per day and interest on tax paid late.','आपके राज्य के अनुसार 22 या 24 तारीख़ को देय। प्रतिदिन विलंब शुल्क और देर से भरे कर पर ब्याज।','ਤੁਹਾਡੇ ਰਾਜ ਅਨੁਸਾਰ 22 ਜਾਂ 24 ਤਾਰੀਖ਼ ਨੂੰ ਦੇਣਯੋਗ। ਪ੍ਰਤੀ ਦਿਨ ਦੇਰੀ ਫ਼ੀਸ ਅਤੇ ਦੇਰ ਨਾਲ ਭਰੇ ਕਰ ਉੱਤੇ ਵਿਆਜ।');
+D('Pay the first two months of each quarter by the 25th.','हर तिमाही के पहले दो महीनों का कर 25 तारीख़ तक भरें।','ਹਰ ਤਿਮਾਹੀ ਦੇ ਪਹਿਲੇ ਦੋ ਮਹੀਨਿਆਂ ਦਾ ਕਰ 25 ਤਾਰੀਖ਼ ਤੱਕ ਭਰੋ।');
+D('Late fee and interest.','विलंब शुल्क और ब्याज।','ਦੇਰੀ ਫ਼ੀਸ ਅਤੇ ਵਿਆਜ।');
+D('Optional for small taxpayers (turnover up to ₹2 crore). Late fee per day when it applies.','छोटे करदाताओं (टर्नओवर ₹2 करोड़ तक) के लिए वैकल्पिक। लागू होने पर प्रतिदिन विलंब शुल्क।','ਛੋਟੇ ਕਰਦਾਤਿਆਂ (ਟਰਨਓਵਰ ₹2 ਕਰੋੜ ਤੱਕ) ਲਈ ਚੋਣਵਾਂ। ਲਾਗੂ ਹੋਣ ਉੱਤੇ ਪ੍ਰਤੀ ਦਿਨ ਦੇਰੀ ਫ਼ੀਸ।');
+D('For turnover above ₹5 crore.','₹5 करोड़ से अधिक टर्नओवर के लिए।','₹5 ਕਰੋੜ ਤੋਂ ਵੱਧ ਟਰਨਓਵਰ ਲਈ।');
+D('Interest 1% a month if deducted late, 1.5% a month if deducted but deposited late.','देर से काटने पर 1% प्रति माह, काटकर देर से जमा करने पर 1.5% प्रति माह ब्याज।','ਦੇਰ ਨਾਲ ਕੱਟਣ ਉੱਤੇ 1% ਪ੍ਰਤੀ ਮਹੀਨਾ, ਕੱਟ ਕੇ ਦੇਰ ਨਾਲ ਜਮ੍ਹਾਂ ਕਰਨ ਉੱਤੇ 1.5% ਪ੍ਰਤੀ ਮਹੀਨਾ ਵਿਆਜ।');
+D('Late fee ₹200 a day, up to the TDS amount.','विलंब शुल्क ₹200 प्रतिदिन, TDS राशि तक।','ਦੇਰੀ ਫ਼ੀਸ ₹200 ਪ੍ਰਤੀ ਦਿਨ, TDS ਦੀ ਰਕਮ ਤੱਕ।');
+D('Within 15 days of the return due date.','रिटर्न की देय तारीख़ से 15 दिन के भीतर।','ਰਿਟਰਨ ਦੀ ਦੇਣਯੋਗ ਤਾਰੀਖ਼ ਤੋਂ 15 ਦਿਨਾਂ ਦੇ ਅੰਦਰ।');
+D('Interest 1% a month if short. Needed when the tax for the year is ₹10,000 or more.','कम होने पर 1% प्रति माह ब्याज। तब चाहिए जब वर्ष का कर ₹10,000 या अधिक हो।','ਘੱਟ ਹੋਣ ਉੱਤੇ 1% ਪ੍ਰਤੀ ਮਹੀਨਾ ਵਿਆਜ। ਤਦ ਲੋੜੀਂਦਾ ਜਦੋਂ ਸਾਲ ਦਾ ਕਰ ₹10,000 ਜਾਂ ਵੱਧ ਹੋਵੇ।');
+D('Late fee up to ₹1.5 lakh or 0.5% of turnover, whichever is less.','विलंब शुल्क ₹1.5 लाख तक या टर्नओवर का 0.5%, जो भी कम हो।','ਦੇਰੀ ਫ਼ੀਸ ₹1.5 ਲੱਖ ਤੱਕ ਜਾਂ ਟਰਨਓਵਰ ਦਾ 0.5%, ਜੋ ਵੀ ਘੱਟ ਹੋਵੇ।');
+D('Late fee up to ₹5,000 and interest on unpaid tax. The date is sometimes extended: check the portal.','विलंब शुल्क ₹5,000 तक और अवैतनिक कर पर ब्याज। तारीख़ कभी-कभी बढ़ाई जाती है: पोर्टल देखें।','ਦੇਰੀ ਫ਼ੀਸ ₹5,000 ਤੱਕ ਅਤੇ ਅਣਚੁਕਾਏ ਕਰ ਉੱਤੇ ਵਿਆਜ। ਤਾਰੀਖ਼ ਕਈ ਵਾਰ ਵਧਾਈ ਜਾਂਦੀ ਹੈ: ਪੋਰਟਲ ਵੇਖੋ।');
+D('Interest 12% a year plus damages.','12% वार्षिक ब्याज और हर्जाना।','12% ਸਾਲਾਨਾ ਵਿਆਜ ਅਤੇ ਹਰਜਾਨਾ।');
+D('Interest and damages.','ब्याज और हर्जाना।','ਵਿਆਜ ਅਤੇ ਹਰਜਾਨਾ।');
+D('Date and rate are set by your state.','तारीख़ और दर आपके राज्य द्वारा तय होती है।','ਤਾਰੀਖ਼ ਅਤੇ ਦਰ ਤੁਹਾਡੇ ਰਾਜ ਵੱਲੋਂ ਤੈਅ ਹੁੰਦੀ ਹੈ।');
+D('Unpaid amounts beyond the limit are not allowed as an expense until paid.','सीमा से अधिक की अवैतनिक राशियाँ भुगतान होने तक खर्च के रूप में मान्य नहीं होतीं।','ਹੱਦ ਤੋਂ ਵੱਧ ਦੀਆਂ ਅਣਚੁਕਾਈਆਂ ਰਕਮਾਂ ਭੁਗਤਾਨ ਹੋਣ ਤੱਕ ਖ਼ਰਚ ਵਜੋਂ ਮਨਜ਼ੂਰ ਨਹੀਂ ਹੁੰਦੀਆਂ।');
+D('Only if some dues stayed unpaid beyond 45 days. Penalty under the Companies Act.','केवल तब जब कुछ देनदारी 45 दिन से अधिक अवैतनिक रही हो। कंपनी अधिनियम के अंतर्गत दंड।','ਸਿਰਫ਼ ਤਦ ਜਦੋਂ ਕੁਝ ਦੇਣਦਾਰੀ 45 ਦਿਨ ਤੋਂ ਵੱਧ ਅਣਚੁਕਾਈ ਰਹੀ ਹੋਵੇ। ਕੰਪਨੀ ਐਕਟ ਅਧੀਨ ਜੁਰਮਾਨਾ।');
+D('Only if some dues stayed unpaid beyond 45 days.','केवल तब जब कुछ देनदारी 45 दिन से अधिक अवैतनिक रही हो।','ਸਿਰਫ਼ ਤਦ ਜਦੋਂ ਕੁਝ ਦੇਣਦਾਰੀ 45 ਦਿਨ ਤੋਂ ਵੱਧ ਅਣਚੁਕਾਈ ਰਹੀ ਹੋਵੇ।');
+D('Good practice. It keeps your registration and bank benefits correct.','अच्छी आदत। इससे आपका पंजीकरण और बैंक लाभ सही रहते हैं।','ਚੰਗੀ ਆਦਤ। ਇਸ ਨਾਲ ਤੁਹਾਡੀ ਰਜਿਸਟ੍ਰੇਸ਼ਨ ਅਤੇ ਬੈਂਕ ਲਾਭ ਸਹੀ ਰਹਿੰਦੇ ਹਨ।');
+D('Late fee ₹5,000 and the DIN is deactivated.','विलंब शुल्क ₹5,000 और DIN निष्क्रिय हो जाता है।','ਦੇਰੀ ਫ਼ੀਸ ₹5,000 ਅਤੇ DIN ਬੰਦ ਹੋ ਜਾਂਦਾ ਹੈ।');
+D('Extra fee per day if late.','देर होने पर प्रतिदिन अतिरिक्त शुल्क।','ਦੇਰ ਹੋਣ ਉੱਤੇ ਪ੍ਰਤੀ ਦਿਨ ਵਾਧੂ ਫ਼ੀਸ।');
+D('₹100 a day if late.','देर होने पर ₹100 प्रतिदिन।','ਦੇਰ ਹੋਣ ਉੱਤੇ ₹100 ਪ੍ਰਤੀ ਦਿਨ।');
+D('Drawing power depends on it. Use the day your bank has asked for.','ड्रॉइंग पावर इस पर निर्भर है। वही दिन रखें जो बैंक ने बताया है।','ਡ੍ਰਾਇੰਗ ਪਾਵਰ ਇਸ ਉੱਤੇ ਨਿਰਭਰ ਹੈ। ਉਹੀ ਦਿਨ ਰੱਖੋ ਜੋ ਬੈਂਕ ਨੇ ਦੱਸਿਆ ਹੈ।');
+/* sub-labels */
+D('yearly','वार्षिक','ਸਾਲਾਨਾ');D('yearly check','वार्षिक जाँच','ਸਾਲਾਨਾ ਜਾਂਚ');D('October to March','अक्टूबर से मार्च','ਅਕਤੂਬਰ ਤੋਂ ਮਾਰਚ');D('April to September','अप्रैल से सितंबर','ਅਪ੍ਰੈਲ ਤੋਂ ਸਤੰਬਰ');
+D('Q1 (April to June)','Q1 (अप्रैल से जून)','Q1 (ਅਪ੍ਰੈਲ ਤੋਂ ਜੂਨ)');D('Q2 (July to September)','Q2 (जुलाई से सितंबर)','Q2 (ਜੁਲਾਈ ਤੋਂ ਸਤੰਬਰ)');D('Q3 (October to December)','Q3 (अक्टूबर से दिसंबर)','Q3 (ਅਕਤੂਬਰ ਤੋਂ ਦਸੰਬਰ)');D('Q4 (January to March)','Q4 (जनवरी से मार्च)','Q4 (ਜਨਵਰੀ ਤੋਂ ਮਾਰਚ)');
+D('for {x}','{x} के लिए','{x} ਲਈ');D('FY {x}','वित्त वर्ष {x}','ਵਿੱਤੀ ਸਾਲ {x}');D('repeats {x}','{x} दोहराया जाता है','{x} ਦੁਹਰਾਇਆ ਜਾਂਦਾ ਹੈ');
+/* lines from the books */
+D('Taxable sales ₹{a}, output tax ₹{b}, input tax credit ₹{c}. Net GST payable ₹{d}.','करयोग्य बिक्री ₹{a}, आउटपुट कर ₹{b}, इनपुट कर क्रेडिट ₹{c}। शुद्ध देय GST ₹{d}।','ਕਰਯੋਗ ਵਿਕਰੀ ₹{a}, ਆਉਟਪੁੱਟ ਕਰ ₹{b}, ਇਨਪੁੱਟ ਕਰ ਕ੍ਰੈਡਿਟ ₹{c}। ਸ਼ੁੱਧ ਦੇਣਯੋਗ GST ₹{d}।');
+D('Taxable sales ₹{a}, output tax ₹{b}, input tax credit ₹{c}. Credit to carry forward ₹{d}.','करयोग्य बिक्री ₹{a}, आउटपुट कर ₹{b}, इनपुट कर क्रेडिट ₹{c}। आगे ले जाने योग्य क्रेडिट ₹{d}।','ਕਰਯੋਗ ਵਿਕਰੀ ₹{a}, ਆਉਟਪੁੱਟ ਕਰ ₹{b}, ਇਨਪੁੱਟ ਕਰ ਕ੍ਰੈਡਿਟ ₹{c}। ਅੱਗੇ ਲਿਜਾਣ ਯੋਗ ਕ੍ਰੈਡਿਟ ₹{d}।');
+D('Sales invoices posted for this period: {n}, taxable value ₹{a}.','इस अवधि में दर्ज बिक्री चालान: {n}, करयोग्य मूल्य ₹{a}।','ਇਸ ਸਮੇਂ ਵਿੱਚ ਦਰਜ ਵਿਕਰੀ ਇਨਵਾਇਸ: {n}, ਕਰਯੋਗ ਮੁੱਲ ₹{a}।');
+D('No sales or purchases are posted for this period.','इस अवधि के लिए कोई बिक्री या खरीद दर्ज नहीं है।','ਇਸ ਸਮੇਂ ਲਈ ਕੋਈ ਵਿਕਰੀ ਜਾਂ ਖ਼ਰੀਦ ਦਰਜ ਨਹੀਂ ਹੈ।');
+D('In your TDS tracker: deducted ₹{a}, deposited ₹{b}, still to deposit ₹{c}.','आपके TDS ट्रैकर में: काटा ₹{a}, जमा ₹{b}, जमा करना बाकी ₹{c}।','ਤੁਹਾਡੇ TDS ਟਰੈਕਰ ਵਿੱਚ: ਕੱਟਿਆ ₹{a}, ਜਮ੍ਹਾਂ ₹{b}, ਜਮ੍ਹਾਂ ਕਰਨਾ ਬਾਕੀ ₹{c}।');
+D('TDS on salary posted for {m}: ₹{a}.','{m} के लिए दर्ज वेतन पर TDS: ₹{a}।','{m} ਲਈ ਦਰਜ ਤਨਖ਼ਾਹ ਉੱਤੇ TDS: ₹{a}।');
+D('Posted in payroll for {m}: ₹{a} (employee and employer).','{m} के लिए वेतन में दर्ज: ₹{a} (कर्मचारी और नियोक्ता)।','{m} ਲਈ ਤਨਖ਼ਾਹ ਵਿੱਚ ਦਰਜ: ₹{a} (ਕਰਮਚਾਰੀ ਅਤੇ ਮਾਲਕ)।');
+D('Salary for {m} is not posted yet. Post it in Payroll to see the amount.','{m} का वेतन अभी दर्ज नहीं हुआ। राशि देखने के लिए इसे पेरोल में दर्ज करें।','{m} ਦੀ ਤਨਖ਼ਾਹ ਹਾਲੇ ਦਰਜ ਨਹੀਂ ਹੋਈ। ਰਕਮ ਵੇਖਣ ਲਈ ਇਸਨੂੰ ਪੇਰੋਲ ਵਿੱਚ ਦਰਜ ਕਰੋ।');
+D('Dues to micro and small suppliers older than {n} days on {d}: ₹{a} in {b} bill(s). Pay these before then.','{d} को {n} दिन से पुरानी सूक्ष्म और लघु आपूर्तिकर्ताओं की देनदारी: ₹{a}, {b} बिल। उससे पहले इन्हें चुकाएँ।','{d} ਨੂੰ {n} ਦਿਨ ਤੋਂ ਪੁਰਾਣੀ ਸੂਖਮ ਅਤੇ ਛੋਟੇ ਸਪਲਾਇਰਾਂ ਦੀ ਦੇਣਦਾਰੀ: ₹{a}, {b} ਬਿੱਲ। ਉਸ ਤੋਂ ਪਹਿਲਾਂ ਇਨ੍ਹਾਂ ਨੂੰ ਚੁਕਾਓ।');
+D('No dues older than {n} days for the suppliers you marked.','आपके चिह्नित आपूर्तिकर्ताओं की {n} दिन से पुरानी कोई देनदारी नहीं।','ਤੁਹਾਡੇ ਚਿੰਨ੍ਹਿਤ ਸਪਲਾਇਰਾਂ ਦੀ {n} ਦਿਨ ਤੋਂ ਪੁਰਾਣੀ ਕੋਈ ਦੇਣਦਾਰੀ ਨਹੀਂ।');
+D('Mark your micro and small suppliers below to see the amount.','राशि देखने के लिए नीचे अपने सूक्ष्म और लघु आपूर्तिकर्ताओं को चिह्नित करें।','ਰਕਮ ਵੇਖਣ ਲਈ ਹੇਠਾਂ ਆਪਣੇ ਸੂਖਮ ਅਤੇ ਛੋਟੇ ਸਪਲਾਇਰਾਂ ਨੂੰ ਚਿੰਨ੍ਹਿਤ ਕਰੋ।');
+D('If nothing more is paid, dues older than {n} days on {d}: ₹{a} in {b} bill(s). File only if this is above zero.','यदि और भुगतान न हो, तो {d} को {n} दिन से पुरानी देनदारी: ₹{a}, {b} बिल। केवल तब फ़ाइल करें जब यह शून्य से अधिक हो।','ਜੇ ਹੋਰ ਭੁਗਤਾਨ ਨਾ ਹੋਵੇ, ਤਾਂ {d} ਨੂੰ {n} ਦਿਨ ਤੋਂ ਪੁਰਾਣੀ ਦੇਣਦਾਰੀ: ₹{a}, {b} ਬਿੱਲ। ਸਿਰਫ਼ ਤਦ ਫ਼ਾਈਲ ਕਰੋ ਜਦੋਂ ਇਹ ਸਿਫ਼ਰ ਤੋਂ ਵੱਧ ਹੋਵੇ।');
+D('Total advance tax to be paid by this date: ₹{a} ({p} of the estimated ₹{e}).','इस तारीख़ तक कुल अग्रिम कर: ₹{a} (अनुमानित ₹{e} का {p})।','ਇਸ ਤਾਰੀਖ਼ ਤੱਕ ਕੁੱਲ ਅਗਾਊਂ ਕਰ: ₹{a} (ਅੰਦਾਜ਼ਨ ₹{e} ਦਾ {p})।');
+D('Profit before tax so far ₹{a}. Enter the estimated tax for the year in the questions above to see the amount.','अब तक कर से पहले का लाभ ₹{a}। राशि देखने के लिए ऊपर के प्रश्नों में वर्ष का अनुमानित कर दें।','ਹੁਣ ਤੱਕ ਕਰ ਤੋਂ ਪਹਿਲਾਂ ਦਾ ਮੁਨਾਫ਼ਾ ₹{a}। ਰਕਮ ਵੇਖਣ ਲਈ ਉੱਤੇ ਦੇ ਸਵਾਲਾਂ ਵਿੱਚ ਸਾਲ ਦਾ ਅੰਦਾਜ਼ਨ ਕਰ ਦਿਓ।');
+D('Sales so far this year ₹{a}, profit before tax ₹{b}.','इस वर्ष अब तक की बिक्री ₹{a}, कर से पहले का लाभ ₹{b}।','ਇਸ ਸਾਲ ਹੁਣ ਤੱਕ ਦੀ ਵਿਕਰੀ ₹{a}, ਕਰ ਤੋਂ ਪਹਿਲਾਂ ਦਾ ਮੁਨਾਫ਼ਾ ₹{b}।');
+D('Sales so far this year ₹{a}.','इस वर्ष अब तक की बिक्री ₹{a}।','ਇਸ ਸਾਲ ਹੁਣ ਤੱਕ ਦੀ ਵਿਕਰੀ ₹{a}।');
+D('As on today: debtors ₹{a}, stock ₹{b}, creditors ₹{c}.','आज की स्थिति: देनदार ₹{a}, स्टॉक ₹{b}, लेनदार ₹{c}।','ਅੱਜ ਦੀ ਸਥਿਤੀ: ਦੇਣਦਾਰ ₹{a}, ਸਟਾਕ ₹{b}, ਲੈਣਦਾਰ ₹{c}।');
+const addI=()=>{try{I18N.add({'Compliance calendar':TR['Compliance calendar'],'Compliance dates':TR['Compliance dates']});return true}catch(e){return false}};if(!addI()){let n=0;const iv=setInterval(()=>{if(addI()||++n>40)clearInterval(iv)},100)}
+/* ---------- helpers ---------- */
+const pad=n=>String(n).padStart(2,'0');
+const iso=(y,m,d)=>{const t=new Date(y,m-1,d);return t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate())};
+const ld=(y,m)=>new Date(y,m,0).getDate();
+const lt=()=>{const t=new Date();return t.getFullYear()+'-'+pad(t.getMonth()+1)+'-'+pad(t.getDate())};
+const dd=s=>{const [y,m,d]=s.split('-').map(Number);return new Date(y,m-1,d)};
+const days=(a,b)=>Math.round((dd(a)-dd(b))/864e5);
+const pm=(y,m)=>m===1?[y-1,12]:[y,m-1];
+const fyl=y=>(y-1)+'-'+String(y).slice(2);
+const fd=s=>{const d=dd(s),i=LI(),wd=[WDE,WDH,WDP][i][d.getDay()],mn=i?MN()[d.getMonth()]:MNE[d.getMonth()].slice(0,3);return wd+' '+d.getDate()+' '+mn+' '+d.getFullYear()};
+const mname=(y,m)=>MN()[m-1]+' '+y;
+const R0=n=>fmt(n).replace(/\.00$/,'');
+const CATS={GST:'#0369a1','TDS':'#7c3aed','Income tax':'#b45309','Labour':'#047857','MSME':'#be185d','Company':'#475569','Bank':'#0f766e','Licence':'#9a3412'};
+/* translate a sub-label such as "for November 2026" or "for FY 2025-26" */
+function ts(s){if(!s)return '';if(!LI())return s;const MNa=MN();let m=s.match(/^for (.+)$/);
+ const tok=x=>{x=x.replace(/^FY (.+)$/,(a,b)=>wf('FY {x}',{x:b}));MNE.forEach((e,i)=>{x=x.split(e).join(MNa[i])});return x.replace(/ to /g,LI()===1?' से ':' ਤੋਂ ')};
+ if(m)return wf('for {x}',{x:tok(m[1])});m=s.match(/^repeats (.+)$/);if(m)return wf('repeats {x}',{x:w(m[1])});m=s.match(/^FY (.+)$/);if(m)return tok(s);return w(s)}
+/* ---------- state ---------- */
+function defP(){const c=(S.cfg&&S.cfg.constitution)||'',g=(S.cfg&&S.cfg.gstin)||'';
+ return {cons:/limited|ltd|company|pvt/i.test(c)?'company':/llp/i.test(c)?'llp':/partner|firm/i.test(c)?'firm':'prop',gst:g?'reg_m':'none',qrmpDay:'24',t5cr:false,tds:false,adv:'normal',audit:false,pf:false,esi:false,ptDay:0,msmeSup:true,stmtDay:0,estTax:0,mseDays:45}}
+function cal(){if(!S.cal)S.cal={p:defP(),done:{},custom:[],win:90,showDone:false,set:false,mse:{}};if(!S.cal.p)S.cal.p=defP();if(!S.cal.done)S.cal.done={};if(!S.cal.custom)S.cal.custom=[];if(!S.cal.mse)S.cal.mse={};return S.cal}
+/* ---------- the rules ---------- */
+function gen(p,y){const o=[],add=(id,cat,t,d,sub,form,note,kind,per)=>o.push({id,cat,t,d,sub:sub||'',form:form||'',note:note||'',kind:kind||'law',per:per||null});
+ const mon=(id,cat,t,day,form,note,f)=>{for(let m=1;m<=12;m++){const [py,pmn]=pm(y,m);const d=f?f(m,day):day;if(d===null)continue;add(id,cat,t,iso(y,m,d),'for '+MNE[pmn-1]+' '+py,form,note,'law',[py,pmn,1])}};
+ const qs=m=>m===1?[y-1,10]:[y,m-3];
+ const qlab=m=>{const [qy,qm]=qs(m);return MNE[qm-1]+' to '+MNE[qm+1]+' '+qy};
+ const regular=p.gst==='reg_m'||p.gst==='qrmp';
+ if(p.gst==='reg_m'){mon('g1','GST','GSTR-1: sales return',11,'GST portal','Late fee per day.');mon('g3','GST','GSTR-3B: summary return and tax payment',20,'GST portal','Late fee per day and interest at 18% a year on tax paid late.')}
+ if(p.gst==='qrmp'){[1,4,7,10].forEach(m=>{const q=qs(m);add('g1q','GST','GSTR-1 (quarterly): sales return',iso(y,m,13),'for '+qlab(m),'GST portal','Late fee per day.','law',[q[0],q[1],3]);add('g3q','GST','GSTR-3B (quarterly): summary return and tax payment',iso(y,m,+p.qrmpDay||24),'for '+qlab(m),'GST portal','Due on the 22nd or 24th, by your state. Late fee per day and interest on tax paid late.','law',[q[0],q[1],3])});
+  [2,3,5,6,8,9,11,12].forEach(m=>{const [py,pmn]=pm(y,m);add('g6','GST','Pay the monthly tax with Form PMT-06 (QRMP)',iso(y,m,25),'for '+MNE[pmn-1]+' '+py,'GST portal','Pay the first two months of each quarter by the 25th.','law',[py,pmn,1])})}
+ if(p.gst==='comp'){[1,4,7,10].forEach(m=>{const q=qs(m);add('gc','GST','CMP-08: composition tax statement and payment',iso(y,m,18),'for '+qlab(m),'GST portal','Late fee and interest.','law',[q[0],q[1],3])});add('g4','GST','GSTR-4: annual return (composition)',iso(y,4,30),'for FY '+fyl(y),'GST portal','Late fee per day.')}
+ if(regular){add('g9','GST','GSTR-9: annual GST return',iso(y,12,31),'for FY '+fyl(y),'GST portal','Optional for small taxpayers (turnover up to ₹2 crore). Late fee per day when it applies.');if(p.t5cr)add('g9c','GST','GSTR-9C: reconciliation statement',iso(y,12,31),'for FY '+fyl(y),'GST portal','For turnover above ₹5 crore.')}
+ if(p.tds){mon('td','TDS','Deposit TDS / TCS deducted',7,'Challan 281','Interest 1% a month if deducted late, 1.5% a month if deducted but deposited late.');
+  const i=o.findIndex(x=>x.id==='td'&&x.d===iso(y,4,7));if(i>=0)o[i].d=iso(y,4,30);
+  [[7,'Q1 (April to June)'],[10,'Q2 (July to September)'],[1,'Q3 (October to December)'],[5,'Q4 (January to March)']].forEach(a=>add('tr','TDS','TDS return (Form 24Q / 26Q)',iso(y,a[0],31),a[1],'TRACES / income-tax portal','Late fee ₹200 a day, up to the TDS amount.'));
+  [[8,'Q1'],[11,'Q2'],[2,'Q3'],[6,'Q4']].forEach(a=>add('tc','TDS','Give TDS certificates (Form 16A / 16)',iso(y,a[0],15),a[1],'TRACES','Within 15 days of the return due date.'))}
+ if(p.adv==='normal'||p.adv==='presum'){[[6,'15%',15],[9,'45%',45],[12,'75%',75],[3,'100%',100]].forEach(a=>{if(p.adv==='presum'&&a[0]!==3)return;const x={id:'at',cat:'Income tax',t:p.adv==='presum'?'Advance tax: full amount (presumptive scheme)':'Advance tax: total paid so far should be {p}',d:iso(y,a[0],15),sub:'FY '+fyl(a[0]===3?y:y+1),form:'Income-tax portal',note:'Interest 1% a month if short. Needed when the tax for the year is ₹10,000 or more.',kind:'law',per:null,pct:a[2],pl:a[1]};o.push(x)})}
+ {const co=p.cons==='company';if(p.audit)add('ta','Income tax','Tax audit report',iso(y,9,30),'for FY '+fyl(y),'Income-tax portal','Late fee up to ₹1.5 lakh or 0.5% of turnover, whichever is less.');
+  add('itr','Income tax','Income-tax return',iso(y,(p.audit||co)?10:7,31),'for FY '+fyl(y),'Income-tax portal','Late fee up to ₹5,000 and interest on unpaid tax. The date is sometimes extended: check the portal.')}
+ if(p.pf)mon('pf','Labour','Provident fund: ECR and payment',15,'EPFO portal','Interest 12% a year plus damages.');
+ if(p.esi)mon('es','Labour','ESI: contribution',15,'ESIC portal','Interest and damages.');
+ if(+p.ptDay>0)mon('pt','Labour','Professional tax payment',Math.min(+p.ptDay,28),'State portal','Date and rate are set by your state.');
+ if(p.msmeSup){add('b43','MSME','Pay micro and small suppliers: clear dues older than 45 days (15 days if no written agreement) before year end',iso(y,3,31),'for FY '+fyl(y),'Section 43B(h)','Unpaid amounts beyond the limit are not allowed as an expense until paid.');
+  if(p.cons==='company'){add('m1a','MSME','Form MSME-1: half-yearly return on dues to micro and small suppliers',iso(y,4,30),'October to March','MCA portal','Only if some dues stayed unpaid beyond 45 days. Penalty under the Companies Act.');add('m1b','MSME','Form MSME-1: half-yearly return on dues to micro and small suppliers',iso(y,10,31),'April to September','MCA portal','Only if some dues stayed unpaid beyond 45 days.')}}
+ add('ud','MSME','Check your Udyam registration: details, investment and turnover',iso(y,4,30),'yearly check','Udyam portal','Good practice. It keeps your registration and bank benefits correct.','tip');
+ if(p.cons==='company'){add('d3','Company','DIR-3 KYC for every director',iso(y,9,30),'yearly','MCA portal','Late fee ₹5,000 and the DIN is deactivated.');add('agm','Company','Annual general meeting (latest date)',iso(y,9,30),'for FY '+fyl(y),'Companies Act','');add('a4','Company','AOC-4: financial statements (30 days after the AGM)',iso(y,10,30),'for FY '+fyl(y),'MCA portal','Extra fee per day if late.');add('m7','Company','MGT-7: annual return (60 days after the AGM)',iso(y,11,29),'for FY '+fyl(y),'MCA portal','Extra fee per day if late.')}
+ if(p.cons==='llp'){add('l11','Company','LLP Form 11: annual return',iso(y,5,30),'for FY '+fyl(y),'MCA portal','₹100 a day if late.');add('l8','Company','LLP Form 8: statement of account and solvency',iso(y,10,30),'for FY '+fyl(y),'MCA portal','₹100 a day if late.')}
+ if(+p.stmtDay>0)mon('bs','Bank','Send the stock and debtors statement to the bank',Math.min(+p.stmtDay,28),'Bank','Drawing power depends on it. Use the day your bank has asked for.');
+ return o}
+function custom(c,from,to){const o=[];if(!c.d)return o;const step=c.rep==='monthly'?1:c.rep==='quarterly'?3:c.rep==='yearly'?12:0;
+ const mk=s=>({id:'c'+c.id,cat:'Licence',t:c.name,d:s,sub:step?'repeats '+c.rep:'',form:'',note:c.note||'',kind:'mine',per:null,own:true});
+ if(!step){if(c.d>=from&&c.d<=to)o.push(mk(c.d));return o}
+ const base=dd(c.d),day=base.getDate();let k=0;while(k<600){const t=new Date(base.getFullYear(),base.getMonth()+step*k,1);const s=iso(t.getFullYear(),t.getMonth()+1,Math.min(day,ld(t.getFullYear(),t.getMonth()+1)));if(s>to)break;if(s>=from)o.push(mk(s));k++}
+ return o}
+function items(){const C=cal(),t=lt(),y=+t.slice(0,4),from=iso(y,+t.slice(5,7),+t.slice(8)-60),to=iso(y,+t.slice(5,7),+t.slice(8)+(+C.win||90));
+ let a=[];for(let yy=y-1;yy<=y+1;yy++)a=a.concat(gen(C.p,yy));C.custom.forEach(c=>{a=a.concat(custom(c,from,to))});
+ const seen={};a=a.filter(x=>{const k=x.id+'|'+x.d;if(seen[k])return false;seen[k]=1;x.key=k;return x.d>=from&&x.d<=to});
+ a.forEach(x=>{x.done=C.done[x.key]||'';x.gap=days(x.d,t);x.st=x.done?'done':x.gap<0?'over':x.gap<=7?'soon':'up'});
+ a.sort((p,q)=>p.d<q.d?-1:p.d>q.d?1:p.t<q.t?-1:1);return a}
+function counts(){const a=items().filter(x=>!x.done);return {over:a.filter(x=>x.st==='over').length,soon:a.filter(x=>x.st==='soon').length,m:a.filter(x=>x.gap>=0&&x.gap<=30).length,a}}
+/* ---------- figures from the books ---------- */
+function ymOf(y,m){return y+'-'+pad(m)}
+function gstFor(per){let tx=0,out=0,itc=0,n=0;if(!per)return null;const ms=[];for(let k=0;k<per[2];k++){const t=new Date(per[0],per[1]-1+k,1);ms.push(ymOf(t.getFullYear(),t.getMonth()+1))}
+ AV().forEach(v=>{if(!v.meta||(v.type!=='Sales'&&v.type!=='Purchase'))return;if(!ms.includes(v.date.slice(0,7)))return;if(v.type==='Sales'){tx+=v.meta.taxable||0;out+=v.meta.tax||0;n++}else itc+=v.meta.tax||0});
+ return {tx:r2(tx),out:r2(out),itc:r2(itc),net:r2(out-itc),n}}
+function payFor(per){if(!per)return null;const m=ymOf(per[0],per[1]);const v=AV().find(x=>x.meta&&x.meta.payroll===m);if(!v)return {posted:false,m};const g=c=>r2(v.lines.filter(l=>l.code===c).reduce((a,l)=>a+(l.cr||0),0));return {posted:true,m,pf:g('PRPF'),esi:g('PRESI'),tds:g('PRTDS')}}
+function credAge(asOf){const b=books(),rows=[];const fy=S.cfg.fyStart;const day0=(()=>{const d=new Date(fy+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return d.toISOString().slice(0,10)})();
+ S.ledgers.filter(l=>l.group==='CRED').forEach(l=>{const out=-(b.L[l.code]?b.L[l.code].net:0);if(out<=0.005)return;const inv=[];const op=(l.oc||0)-(l.od||0);if(op>0)inv.push({no:'Opening balance',date:day0,amt:op});
+  AV().filter(v=>v.type==='Purchase'&&v.meta&&v.meta.party===l.code).forEach(v=>inv.push({no:v.meta.bill||v.no,date:v.date,amt:v.meta.total||0}));
+  inv.sort((a,c)=>a.date<c.date?-1:1);let rem=out;const al=[];for(let i=inv.length-1;i>=0&&rem>0.005;i--){const a=Math.min(rem,inv[i].amt);al.push({no:inv[i].no,date:inv[i].date,amt:a});rem-=a}
+  al.forEach(a=>rows.push({code:l.code,party:l.name,no:a.no,date:a.date,age:Math.max(0,days(asOf,a.date)),amt:a.amt}))});return rows}
+function mseDues(asOf){const C=cal(),lim=+C.p.mseDays||45;const r=credAge(asOf).filter(x=>C.mse[x.code]&&x.age>lim);return {lim,rows:r,amt:r2(r.reduce((a,x)=>a+x.amt,0)),n:r.length}}
+function dataLine(x){const o=[],C=cal();let b=null;try{b=books()}catch(e){return ''}
+ const A=n=>R0(Math.round(n));
+ if(['g1','g1q'].includes(x.id)){const g=gstFor(x.per);if(g)o.push(g.n?wf('Sales invoices posted for this period: {n}, taxable value ₹{a}.',{n:g.n,a:A(g.tx)}):w('No sales or purchases are posted for this period.'))}
+ else if(['g3','g3q','g6','gc'].includes(x.id)){const g=gstFor(x.per);if(g){if(!g.n&&!g.out&&!g.itc)o.push(w('No sales or purchases are posted for this period.'));else o.push(wf(g.net>=0?'Taxable sales ₹{a}, output tax ₹{b}, input tax credit ₹{c}. Net GST payable ₹{d}.':'Taxable sales ₹{a}, output tax ₹{b}, input tax credit ₹{c}. Credit to carry forward ₹{d}.',{a:A(g.tx),b:A(g.out),c:A(g.itc),d:A(Math.abs(g.net))}))}}
+ else if(x.id==='g9'||x.id==='g9c')o.push(wf('Sales so far this year ₹{a}.',{a:A(b.sales)}));
+ else if(x.id==='td'){const h=gstHub(),dd2=h.tds.reduce((a,t)=>a+num(t.ded),0),dp=h.tds.reduce((a,t)=>a+num(t.dep),0);if(dd2||dp)o.push(wf('In your TDS tracker: deducted ₹{a}, deposited ₹{b}, still to deposit ₹{c}.',{a:A(dd2),b:A(dp),c:A(h.tdsPay)}));const p=payFor(x.per);if(p&&p.posted&&p.tds)o.push(wf('TDS on salary posted for {m}: ₹{a}.',{m:mname(x.per[0],x.per[1]),a:A(p.tds)}))}
+ else if(x.id==='pf'||x.id==='es'){const p=payFor(x.per);if(p){const m=mname(x.per[0],x.per[1]);o.push(p.posted?wf('Posted in payroll for {m}: ₹{a} (employee and employer).',{m,a:A(x.id==='pf'?p.pf:p.esi)}):wf('Salary for {m} is not posted yet. Post it in Payroll to see the amount.',{m}))}}
+ else if(x.id==='b43'||x.id==='m1a'||x.id==='m1b'){if(!Object.keys(C.mse).some(k=>C.mse[k]))o.push(w('Mark your micro and small suppliers below to see the amount.'));else{const m=mseDues(x.d);o.push(m.n?wf(x.id==='b43'?'Dues to micro and small suppliers older than {n} days on {d}: ₹{a} in {b} bill(s). Pay these before then.':'If nothing more is paid, dues older than {n} days on {d}: ₹{a} in {b} bill(s). File only if this is above zero.',{n:m.lim,d:fd(x.d),a:A(m.amt),b:m.n}):wf('No dues older than {n} days for the suppliers you marked.',{n:m.lim}))}}
+ else if(x.id==='at'){const e=+C.p.estTax||0;o.push(e>0?wf('Total advance tax to be paid by this date: ₹{a} ({p} of the estimated ₹{e}).',{a:A(e*x.pct/100),p:x.pl,e:A(e)}):wf('Profit before tax so far ₹{a}. Enter the estimated tax for the year in the questions above to see the amount.',{a:A(b.pbt)}))}
+ else if(x.id==='itr'||x.id==='ta')o.push(wf('Sales so far this year ₹{a}, profit before tax ₹{b}.',{a:A(b.sales),b:A(b.pbt)}));
+ else if(x.id==='bs')o.push(wf('As on today: debtors ₹{a}, stock ₹{b}, creditors ₹{c}.',{a:A(b.debt),b:A(b.closeStock),c:A(b.cred)}));
+ return o.join(' ')}
+/* ---------- fill answers from the books ---------- */
+function autoFill(){const C=cal(),p=C.p,ch=[];let b=null;try{b=books()}catch(e){return ch}
+ const set=(k,v,msg)=>{if(p[k]!==v){p[k]=v;ch.push(w(msg))}};
+ if(S.cfg.gstin&&p.gst==='none')set('gst','reg_m','GST number found');
+ const h=gstHub();if(!p.tds&&(h.tds.some(t=>num(t.ded)>0)||AV().some(v=>v.meta&&v.meta.payroll&&v.lines.some(l=>l.code==='PRTDS'&&l.cr>0))))set('tds',true,'TDS entries found');
+ const E=(S.emp||[]);if(!p.pf&&E.length>=20)set('pf',true,'20 or more employees');if(!p.esi&&E.some(e=>e.esi))set('esi',true,'employees with ESI');
+ if(!p.t5cr&&b.sales>5e7&&(p.gst==='reg_m'||p.gst==='qrmp'))set('t5cr',true,'sales above ₹5 crore');
+ if(!p.audit&&b.sales>1e7)set('audit',true,'sales above ₹1 crore (tax audit may apply)');
+ const nm=Object.keys(C.mse).filter(k=>C.mse[k]).length;if(nm&&!p.msmeSup)set('msmeSup',true,'suppliers marked as micro or small');
+ return ch}
+/* ---------- screens ---------- */
+const O=(v,t)=>[v,w(t)];
+const sel=(k,opts)=>`<select onchange="MS57.set('${k}',this)">${opts.map(o=>`<option value="${o[0]}"${String(cal().p[k])===String(o[0])?' selected':''}>${esc(o[1])}</option>`).join('')}</select>`;
+const chk=(k,l)=>`<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" ${cal().p[k]?'checked':''} onchange="MS57.set('${k}',this)" style="margin-top:3px"><span>${esc(w(l))}</span></label>`;
+function profile(){const p=cal().p,C=cal();return `<div class="card noprint"><details ${C.set?'':'open'}><summary style="font-weight:700;cursor:pointer">${esc(w('Your business: tell the app what applies to you'))}</summary><p style="color:var(--mut);font-size:13px">${esc(w('Only the dates that apply to you are shown. You can change any answer later.'))}</p>
+ <div style="margin:6px 0"><button class="btn sm alt" onclick="MS57.auto()">${esc(w('Fill my answers from my books'))}</button></div>${C.autoMsg?`<div class="note ok">${esc(C.autoMsg)}</div>`:''}
+ <label>${esc(w('What type of business is it?'))}</label>${sel('cons',[O('prop','Proprietorship / individual'),O('firm','Partnership firm'),O('llp','LLP'),O('company','Company (Private / Public Limited)')])}
+ <label>${esc(w('GST'))}</label>${sel('gst',[O('none','Not registered for GST'),O('reg_m','Regular, returns every month'),O('qrmp','Regular, quarterly returns (QRMP)'),O('comp','Composition scheme')])}
+ ${p.gst==='qrmp'?`<label>${esc(w('Quarterly GSTR-3B date'))}</label>${sel('qrmpDay',[O('22','22nd (Maharashtra, Gujarat, Karnataka, Tamil Nadu, Kerala, Andhra, Telangana, MP, Chhattisgarh, Goa and some territories)'),O('24','24th (all other states, for example Haryana, Delhi, Punjab, Uttar Pradesh)')])}`:''}
+ ${p.gst==='reg_m'||p.gst==='qrmp'?chk('t5cr','My GST turnover is above ₹5 crore (GSTR-9C needed)'):''}
+ ${chk('tds','I deduct TDS (salary, rent, contractor or professional fees)')}
+ <label>${esc(w('Advance tax'))}</label>${sel('adv',[O('normal','Yes: tax for the year will be ₹10,000 or more'),O('presum','Yes: presumptive scheme (one payment by 15 March)'),O('none','No: tax will be under ₹10,000')])}
+ ${p.adv!=='none'?`<label>${esc(w('Estimated tax for the year (₹), to show the advance tax amounts'))}</label><input type="number" min="0" value="${+p.estTax||''}" onchange="MS57.set('estTax',this)" style="max-width:200px">`:''}
+ ${chk('audit','Tax audit applies to me (for example turnover above ₹1 crore, or ₹10 crore if cash is under 5%)')}
+ ${chk('pf','I have 20 or more employees (provident fund)')}
+ ${chk('esi','I have employees earning up to ₹21,000 a month (ESI)')}
+ <label>${esc(w('Professional tax: day of the month it is paid (0 if your state has none)'))}</label><input type="number" min="0" max="28" value="${+p.ptDay||0}" onchange="MS57.set('ptDay',this)" style="max-width:120px">
+ ${chk('msmeSup','I buy goods or services from micro or small (Udyam) suppliers')}
+ <label>${esc(w('Day of the month your bank wants the stock and debtors statement (0 if none)'))}</label><input type="number" min="0" max="28" value="${+p.stmtDay||0}" onchange="MS57.set('stmtDay',this)" style="max-width:120px">
+ <div style="margin-top:8px"><button class="btn" onclick="MS57.saved()">${esc(w('Save and show my dates'))}</button></div></details></div>`}
+function suppliers(){const C=cal();if(!C.p.msmeSup)return '';const L=S.ledgers.filter(l=>l.group==='CRED');
+ return `<div class="card noprint"><h2>${esc(w('Micro and small suppliers (Section 43B(h))'))}</h2><p style="margin-top:0;color:var(--mut);font-size:13px">${esc(w('Tick the suppliers that have Udyam registration as micro or small enterprises. The app then counts their unpaid bills beyond the time limit.'))}</p>
+ <label>${esc(w('Time limit for payment'))}</label>${sel('mseDays',[O('45','45 days (written agreement)'),O('15','15 days (no written agreement)')])}
+ ${L.length?L.map(l=>`<label style="display:flex;gap:8px;align-items:center;margin:5px 0"><input type="checkbox" ${C.mse[l.code]?'checked':''} onchange="MS57.mse('${esc(l.code)}',this)"><span>${esc(l.name)}</span></label>`).join(''):`<p>${esc(w('No supplier ledgers yet. Add suppliers in Ledgers first.'))}</p>`}</div>`}
+function figures(){const C=cal();let b=null;try{b=books()}catch(e){return ''}const h=gstHub();
+ const gm=h.ms.slice(-6).map(m=>{const x=h.mon[m],mm=+m.slice(5);return `<tr><td>${esc(MN()[mm-1]+' '+m.slice(0,4))}</td><td class="n">${fmt(x.outT)}</td><td class="n">${fmt(x.out)}</td><td class="n">${fmt(x.itc)}</td><td class="n">${fmt(r2(x.out-x.itc))}</td></tr>`}).join('');
+ const pr=[...new Set(AV().filter(v=>v.meta&&v.meta.payroll).map(v=>v.meta.payroll))].sort().slice(-6).map(m=>{const p=payFor([+m.slice(0,4),+m.slice(5),1]);return `<tr><td>${esc(MN()[+m.slice(5)-1]+' '+m.slice(0,4))}</td><td class="n">${fmt(p.pf)}</td><td class="n">${fmt(p.esi)}</td><td class="n">${fmt(p.tds)}</td></tr>`}).join('');
+ const md=mseDues(lt());
+ const td=h.tds.length?`<tr><td>${esc(w('Deducted'))}</td><td class="n">${fmt(h.tds.reduce((a,t)=>a+num(t.ded),0))}</td></tr><tr><td>${esc(w('Deposited'))}</td><td class="n">${fmt(h.tds.reduce((a,t)=>a+num(t.dep),0))}</td></tr><tr><td>${esc(w('Still to deposit'))}</td><td class="n">${fmt(h.tdsPay)}</td></tr>`:'';
+ return `<div class="card"><details><summary style="font-weight:700;cursor:pointer">${esc(w('Figures from your books'))}</summary><p style="color:var(--mut);font-size:13px">${esc(w('These come from the vouchers you have entered. They help you fill the returns and the payments. Check them against your own records before you file.'))}</p>
+ <div class="tw"><table><tr><td>${esc(w('Sales so far this year'))}</td><td class="n">${fmt(b.sales)}</td></tr><tr><td>${esc(w('Profit before tax so far'))}</td><td class="n">${fmt(b.pbt)}</td></tr></table></div>
+ <h3 style="margin:10px 0 4px">${esc(w('GST by month'))}</h3>${gm?`<div class="tw"><table><tr><th>${esc(w('Month'))}</th><th class="n">${esc(w('Taxable sales'))}</th><th class="n">${esc(w('Output tax'))}</th><th class="n">${esc(w('Input credit'))}</th><th class="n">${esc(w('Net payable'))}</th></tr>${gm}</table></div>`:`<p>${esc(w('No sales or purchases are posted for this period.'))}</p>`}
+ <h3 style="margin:10px 0 4px">${esc(w('Payroll by month'))}</h3>${pr?`<div class="tw"><table><tr><th>${esc(w('Month'))}</th><th class="n">${esc(w('PF (employee + employer)'))}</th><th class="n">${esc(w('ESI'))}</th><th class="n">${esc(w('TDS on salary'))}</th></tr>${pr}</table></div>`:`<p>${esc(w('No salary has been posted yet.'))}</p>`}
+ ${td?`<h3 style="margin:10px 0 4px">${esc(w('TDS tracker'))}</h3><div class="tw"><table>${td}</table></div>`:''}
+ <h3 style="margin:10px 0 4px">${esc(w('Dues to micro and small suppliers beyond the time limit (today)'))}</h3>${md.n?`<div class="tw"><table><tr><th>${esc(w('Supplier'))}</th><th>${esc(w('Bill'))}</th><th>${esc(w('Bill date'))}</th><th class="n">${esc(w('Days'))}</th><th class="n">${esc(w('Amount'))}</th></tr>${md.rows.map(x=>`<tr><td>${esc(x.party)}</td><td>${esc(x.no)}</td><td>${esc(x.date)}</td><td class="n">${x.age}</td><td class="n">${fmt(x.amt)}</td></tr>`).join('')}</table></div>`:`<p>${esc(w('Nothing is overdue for the suppliers you marked.'))}</p>`}
+ <div style="margin-top:8px"><button class="btn alt" onclick="MS57.csv()">${esc(w('Download figures (CSV)'))}</button></div></details></div>`}
+function row(x){const col=CATS[x.cat]||'#334155',bd=x.st==='over'?'#dc2626':x.st==='soon'?'#d97706':'#e2e8f0',bg=x.st==='over'?'#fef2f2':x.st==='soon'?'#fffbeb':x.st==='done'?'#f0fdf4':'#fff';
+ const lab=x.st==='done'?(x.done==='earlier'?w('Marked as done'):wf('Done on {d}',{d:fd(x.done)})):x.st==='over'?wf('{n} day(s) overdue',{n:-x.gap}):x.gap===0?w('Due today'):x.gap===1?w('Due tomorrow'):wf('In {n} days',{n:x.gap});
+ const title=x.own?x.t:x.pct?wf(x.pct===100&&x.id==='at'&&x.t.indexOf('presumptive')>0?x.t:x.t,{p:x.pl}):w(x.t);
+ const dl=x.own?'':dataLine(x);
+ return `<div style="border:1px solid ${bd};border-left:5px solid ${bd};background:${bg};border-radius:8px;padding:9px 11px;margin:7px 0${x.st==='done'?';opacity:.75':''}"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><b>${fd(x.d)}</b><span style="font-size:12.5px;font-weight:700;color:${x.st==='over'?'#b91c1c':x.st==='soon'?'#b45309':'#475569'}">${esc(lab)}</span></div>
+ <div style="margin:3px 0"><span style="background:${col};color:#fff;border-radius:10px;padding:1px 8px;font-size:11.5px;font-weight:700">${esc(x.own?w('My item'):w(x.cat))}</span> ${x.kind==='tip'?`<span style="font-size:11.5px;color:#64748b">${esc(w('(good practice)'))}</span>`:''} <b>${esc(title)}</b>${x.sub?' <span style="color:#64748b">· '+esc(ts(x.sub))+'</span>':''}</div>
+ ${x.form?`<div style="font-size:12.5px;color:#475569">${esc(wf('Where: {x}',{x:w(x.form)}))}</div>`:''}${x.note?`<div style="font-size:12.5px;color:#475569">${esc(x.own?x.note:w(x.note))}</div>`:''}
+ ${dl?`<div style="font-size:12.5px;margin-top:3px;background:#eff6ff;border-radius:6px;padding:4px 7px"><b>${esc(w('From your books:'))}</b> ${esc(dl)}</div>`:''}
+ <div class="noprint" style="margin-top:6px">${x.done?`<button class="btn sm alt" onclick="MS57.undo('${x.key}')">${esc(w('Undo'))}</button>`:`<button class="btn sm" onclick="MS57.done('${x.key}')">${esc(w('✔ Done'))}</button>`}</div></div>`}
+function vCal(){const C=cal(),a=items(),c=counts(),list=a.filter(x=>C.showDone||!x.done);
+ const chip=(n,l,cl)=>`<div style="flex:1;min-width:96px;border-radius:10px;padding:8px 10px;background:${cl[0]};color:${cl[1]};text-align:center"><div style="font-size:22px;font-weight:800">${n}</div><div style="font-size:12px;font-weight:700">${esc(w(l))}</div></div>`;
+ let h=`<div class="card"><h2>${esc(w('Compliance calendar'))}</h2><p style="margin-top:0">${esc(w('Dates your business has to meet: GST, TDS, income tax, provident fund, MSME rules, company filings and your own licences. Tick Done after you file or pay.'))}</p>
+ <div style="display:flex;gap:8px;flex-wrap:wrap">${chip(c.over,'Overdue (last 60 days)',c.over?['#fee2e2','#991b1b']:['#f1f5f9','#334155'])}${chip(c.soon,'Due in 7 days',c.soon?['#fef3c7','#92400e']:['#f1f5f9','#334155'])}${chip(c.m,'Due in 30 days',['#e0f2fe','#075985'])}</div>
+ ${c.over?`<div style="margin-top:8px" class="noprint"><button class="btn sm alt" onclick="MS57.clearOver()">${esc(w('Already filed or paid all the overdue items? Mark them done'))}</button></div>`:''}<div class="note" style="margin-top:8px">${esc(w('These are the usual statutory dates, checked on 18 December 2026 against published compliance calendars. Governments often extend dates, and states differ. If a date is a holiday, pay or file earlier. Confirm with the official portal or your accountant before relying on a date. Penalties shown are indicative.'))}</div></div>`;
+ h+=profile()+suppliers();
+ h+=`<div class="card noprint"><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><label style="margin:0">${esc(w('Show'))}</label><select onchange="MS57.win(this)"><option value="30"${C.win==30?' selected':''}>${esc(w('next 30 days'))}</option><option value="90"${C.win==90?' selected':''}>${esc(w('next 90 days'))}</option><option value="365"${C.win==365?' selected':''}>${esc(w('next 12 months'))}</option></select><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" ${C.showDone?'checked':''} onchange="MS57.showDone(this)"> ${esc(w('show done items'))}</label><button class="btn sm alt" onclick="MS57.copy()">${esc(w('Copy this list'))}</button></div></div>`;
+ h+=`<div class="card"><h2>${esc(w('Your dates'))}</h2>${list.length?list.map(row).join(''):`<p>${esc(w('Nothing is due in this period. Tap Show to look further ahead, or answer the questions above if no dates appear.'))}</p>`}</div>`;
+ h+=figures();
+ const rp={monthly:'every month',quarterly:'every quarter',yearly:'every year'};
+ h+=`<div class="card noprint"><h2>${esc(w('Add my own date'))}</h2><p style="margin-top:0;color:var(--mut);font-size:13px">${esc(w('Use it for licences and renewals that differ by state or business: shop and establishment licence, trade licence, FSSAI, pollution consent, fire NOC, factory licence, insurance, bank limit renewal, rent agreement.'))}</p>
+ <label>${esc(w('What is due?'))}</label><input id="cuN" placeholder="${esc(w('e.g. FSSAI licence renewal'))}"><label>${esc(w('Date'))}</label><input id="cuD" type="date"><label>${esc(w('Repeats'))}</label><select id="cuR"><option value="none">${esc(w('Does not repeat'))}</option><option value="monthly">${esc(w('Every month'))}</option><option value="quarterly">${esc(w('Every quarter'))}</option><option value="yearly" selected>${esc(w('Every year'))}</option></select><label>${esc(w('Note (optional)'))}</label><input id="cuT" placeholder="${esc(w('e.g. apply 30 days before'))}"><div style="margin-top:8px"><button class="btn" onclick="MS57.add()">${esc(w('Add'))}</button></div>
+ ${C.custom.length?`<h3 style="margin:12px 0 4px">${esc(w('My dates'))}</h3>`+C.custom.map((c,i)=>`<div style="display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #e2e8f0;padding:6px 0"><span>${esc(c.name)} · ${fd(c.d)}${c.rep!=='none'?' · '+esc(w(rp[c.rep])):''}</span><button class="btn sm alt" onclick="MS57.del(${i})">${esc(w('Remove'))}</button></div>`).join(''):''}</div>`;
+ return h}
+function dashCard(){const C=S.cal;if(!C||!C.set)return `<div class="card noprint" style="border:2px solid #0369a1"><h2 style="margin:0">${esc(w('Compliance calendar'))}</h2><p style="margin:4px 0">${esc(w('See which GST, TDS, tax, provident fund and licence dates apply to your business. Answer a few questions once.'))}</p><button class="btn" data-tab="cal">${esc(w('Set up my compliance dates'))}</button></div>`;
+ const c=counts(),nx=c.a.filter(x=>x.gap>=0)[0],tone=c.over?['#fef2f2','#dc2626']:c.soon?['#fffbeb','#d97706']:['#f0fdf4','#16a34a'];
+ return `<div class="card noprint" style="border:2px solid ${tone[1]};background:${tone[0]}"><h2 style="margin:0">${esc(w('Compliance dates'))}</h2><p style="margin:4px 0"><b>${c.over}</b> ${esc(w('overdue (last 60 days)'))} · <b>${c.soon}</b> ${esc(w('due in 7 days'))} · <b>${c.m}</b> ${esc(w('in 30 days'))}</p>${nx?`<p style="margin:4px 0">${esc(w('Next:'))} <b>${esc(nx.own?nx.t:nx.pct?wf(nx.t,{p:nx.pl}):w(nx.t))}</b> ${esc(w('on'))} <b>${fd(nx.d)}</b></p>`:''}<button class="btn" data-tab="cal">${esc(w('Open the calendar'))}</button></div>`}
+/* ---------- actions ---------- */
+window.MS57={
+ set(k,el){const C=cal(),v=el.type==='checkbox'?el.checked:el.value;C.p[k]=(k==='ptDay'||k==='stmtDay')?Math.max(0,Math.min(28,Math.round(+v||0))):k==='estTax'?Math.max(0,+v||0):k==='mseDays'?(+v===15?15:45):v;save();rerender()},
+ mse(code,el){cal().mse[code]=el.checked;save();rerender()},
+ auto(){const C=cal(),ch=autoFill();C.autoMsg=ch.length?w('Filled from your books:')+' '+ch.join(', '):w('Nothing to change: your answers already match your books.');save();rerender()},
+ saved(){cal().set=true;save();rerender();toast(w('Saved. Your dates are shown below.'))},
+ done(k){const C=cal();C.done[k]=lt();C.set=true;save();rerender()},
+ clearOver(){const C=cal(),a=items().filter(x=>!x.done&&x.st==='over');if(!a.length)return;if(!confirm(wf('Mark all {n} overdue items as done? Do this only if you have already filed or paid them.',{n:a.length})))return;a.forEach(x=>{C.done[x.key]='earlier'});C.set=true;save();rerender();toast(w('Overdue items marked as done'))},
+ undo(k){delete cal().done[k];save();rerender()},
+ win(el){cal().win=+el.value||90;save();rerender()},
+ showDone(el){cal().showDone=el.checked;save();rerender()},
+ add(){const n=(document.getElementById('cuN').value||'').trim(),d=document.getElementById('cuD').value,r=document.getElementById('cuR').value,t=(document.getElementById('cuT').value||'').trim();if(!n||!d)return toast(w('Write what is due and pick a date'),1);const C=cal();C.custom.push({id:Date.now().toString(36)+C.custom.length,name:n,d,rep:r,note:t});C.set=true;save();rerender();toast(w('Added'))},
+ del(i){cal().custom.splice(i,1);save();rerender()},
+ copy(){const a=items().filter(x=>!x.done&&x.gap>=-60&&x.gap<=30),txt=w('Compliance dates: ')+((S.cfg&&S.cfg.name)||'')+'\n'+a.map(x=>fd(x.d)+' - '+(x.own?x.t:x.pct?wf(x.t,{p:x.pl}):w(x.t))+(x.sub?' ('+ts(x.sub)+')':'')).join('\n');
+  try{navigator.clipboard.writeText(txt).then(()=>toast(w('List copied. Paste it in WhatsApp or e-mail.')),()=>toast(w('Could not copy'),1))}catch(e){toast(w('Could not copy'),1)}},
+ csv(){let b=null;try{b=books()}catch(e){return}const h=gstHub(),rows=[['Section','Item','Value 1','Value 2','Value 3','Value 4'],['Books','Sales so far this year',b.sales],['Books','Profit before tax so far',b.pbt]];
+  h.ms.forEach(m=>rows.push(['GST by month',m,h.mon[m].outT,h.mon[m].out,h.mon[m].itc,r2(h.mon[m].out-h.mon[m].itc)]));rows.push(['GST columns','','Taxable sales','Output tax','Input credit','Net payable']);
+  [...new Set(AV().filter(v=>v.meta&&v.meta.payroll).map(v=>v.meta.payroll))].sort().forEach(m=>{const p=payFor([+m.slice(0,4),+m.slice(5),1]);rows.push(['Payroll by month',m,p.pf,p.esi,p.tds])});rows.push(['Payroll columns','','PF','ESI','TDS on salary']);
+  h.tds.forEach(t=>rows.push(['TDS tracker',t.name||t.sec||'',num(t.ded),num(t.dep),r2(num(t.ded)-num(t.dep))]));
+  mseDues(lt()).rows.forEach(x=>rows.push(['Micro/small supplier dues',x.party,x.no,x.date,x.age,x.amt]));
+  download('Compliance_figures_'+lt()+'.csv',FX.csvOut(rows),'text/csv')},
+ items,counts,gen,TR,w,wf,ts,dataLine,autoFill,mseDues,credAge
+};
+/* ---------- wiring ---------- */
+VIEWS.cal=vCal;
+const _d=VIEWS.dash;VIEWS.dash=()=>{let c='';try{c=dashCard()}catch(e){}return c+_d()};
+const tabRow=['cal','Compliance calendar'];
+[ALL_TABS,TABS].forEach(A=>{if(A.some(t=>t[0]==='cal'))return;const i=A.findIndex(t=>t[0]==='comp');A.splice(i<0?A.length:i+1,0,tabRow.slice())});
+try{if(SIMPLE_TABS.indexOf('cal')<0)SIMPLE_TABS.push('cal')}catch(e){}
+try{uxApply()}catch(e){}
+try{if(typeof renderNav==='function')renderNav()}catch(e){}
+})();
+
 /* ===== Shared language layer: English / हिन्दी / ਪੰਜਾਬੀ ===== */
 (function(){
 const LANGS=[['en','English'],['hi','हिन्दी'],['pa','ਪੰਜਾਬੀ']];
@@ -4407,10 +4824,13 @@ I18N.PACK=P;
 window.HELP_CFG={
  key:'msmebooks',name:'MSME Books & Bank Pack',version:APP_VERSION,date:APP_DATE,versionUrl:'msme-books-version.json',
  byline:'Developed by Anil Sharma, Former General Manager, Central Bank of India.',email:'anilrajhor@gmail.com',
- changelog:[{v:'1.29.0',d:APP_DATE,n:'Menu names now say what each page shows, for example Accounts & opening balances, Final accounts: P&L, balance sheet, trial balance, Am I ready for a loan?. No page was removed or moved. Hindi and Punjabi names are new and should be read by a native speaker.'},{v:'1.28.0',d:APP_DATE,n:'New page Upload customer\'s Excel / CSV file: the customer fills one fixed Excel or CSV form (business details, opening balances, customers and suppliers, stock, fixed assets, and the year\'s sales, purchases, receipts and payments). Upload it: every row is checked, errors are listed, and the books are worked out. A safety copy is kept with Undo.'},{v:'1.27.1',d:APP_DATE,n:'Safety: a copy of your books is saved before sample data, Erase demo or Restore backup replaces them, with an Undo button. Stronger warnings if real entries exist. Owner\'s funds sample: Keep my entries button and a warning before removal.'},{v:'1.27.0',d:APP_DATE,n:'Owner\'s funds test: list of unsecured loans with interest % (only interest-free count), optional written-undertaking tick, bank limit on how much counts, learning sample you can remove and restore. Help and Ask AI updated.'},{v:'1.26.0',d:APP_DATE,n:'Projections page: new Owner\'s funds test. Compares capital + reserves + profit with 25% (editable) of the term loan + working-capital limit applied. Red box and spoken warning if short. Step 2 adds only interest-free unsecured loans from promoters/relatives and, if still short, tells how much capital to add or the loan to reduce to. Warns on CMA download too.'},{v:'1.25.5',d:APP_DATE,n:'Every page now opens with a highlighted box saying what the page is for, in English, Hindi or Punjabi. Smart Tools, Financial Intelligence and Reports show a box for each sub-page.'},{v:'1.25.4',d:APP_DATE,n:'Loan readiness: ratio explanations now speak sentence by sentence and say when the phone has no voice for the language; the Current ratio, Outside liabilities and Debtor days tiles are tappable too. Projections now run up to 10 years. The Bank Pack page opens with a highlighted box explaining what a Bank Pack is and how to use it.'},{v:'1.25.3',d:APP_DATE,n:'Bank statement can now be chosen right inside the Auto-post card (Smart Tools), with a status line. Projections (1 to 5 years) has its own menu item, a shortcut on Loan readiness, and a note on which figures come from your past books and which are your estimates.'},{v:'1.25.2',d:APP_DATE,n:'Loan readiness: tap any ratio to read and hear why it is favourable or unfavourable, in English, Hindi or Punjabi. Hindi and Punjabi added for most of the remaining screens and guides.'},{v:'1.25.1',d:APP_DATE,n:'Loan readiness report now lists all parameters: every ratio with its benchmark, bank facility and drawing power, the 16 book-quality checks, and records and compliance items, with an overall score.'},{v:'1.25.0',d:APP_DATE,n:'New Actual vs target page: quarterly or half-yearly comparison of sales, purchases and money received with seasonal weights and an alert limit you set.'},{v:'1.24.4',d:APP_DATE,n:'The side menu no longer covers the bottom of the header. The Smart Tools Loan readiness shortcut now opens the main Loan readiness tab.'},{v:'1.24.3',d:APP_DATE,n:'Today\'s receipts on the home row now add up correctly. Quick entry and the voice bar use one parser (Hindi, Punjabi, lakh/crore, item and quantity). A bill photo captured in Smart Tools > Bills is attached to the voucher made from it. Multi-item bills can be entered in an alternate unit. A full browser store now shows a clear warning.'},{v:'1.24.2',d:APP_DATE,n:'Hindi and Punjabi for Financial Intelligence, GST position, Projections, Banker Analysis, Backup & Security and AI mentor. New: download a CMA data file (Forms II, III, IV, VI style) that loads into the Banker Suite, and a CMA Excel copy.'},{v:'1.24.1',d:APP_DATE,n:'Financial Intelligence pages added to the one-tap report pack. Projections download as Excel. Cash flow now shows sale proceeds of fixed assets under investing activities and removes the profit or loss on sale from operations. The MIS benchmark note now says the values are unsourced rules of thumb.'},{v:'1.24.0',d:APP_DATE,n:'GST position (credit and debit notes now included, reverse charge, blocked ITC, ITC reversal, credit carry-forward, books-versus-portal reconciliation). Financial projections for 1 to 5 years with base, optimistic and pessimistic cases and sensitivity. Banker Analysis view. Encrypted backup and restore, storage-full warning, AI key kept for the session only, Simple/Professional/Banking modes, AI mentor. Fixed: Big text button no longer hides screens.'},{v:'1.23.0',d:APP_DATE,n:'Financial Intelligence tab: accuracy checks, debtors ageing as on a date with due-date buckets, step-by-step drawing power with stock-creditor tagging, break-even on materials consumed, full ratio set with formula and source figures, three-view interpretation, adverse-ratio diagnosis and user-entered benchmarks. Corrections to ageing, drawing power, break-even and cash flow.'},{v:'1.22.0',d:APP_DATE,n:'One-tap complete audit and bank report pack (cover, contents, all statements, drawing power, GST summary) for print or one PDF.'},{v:'1.21.0',d:APP_DATE,n:'Automatic backup to your Google Drive, barcode scanning for stock and invoices, one-tap import of files shared from WhatsApp, and Help tips for every screen.'},{v:'1.20.0',d:APP_DATE,n:'Menu grouped under headings, plainer voucher names, backup file check, rates-checked card, and a full accuracy audit of every screen.'},{v:'1.19.0',d:APP_DATE,n:'Credit and debit notes, recurring entries, reorder alerts and godown transfers, TDS tracker, e-invoice JSON, interest on overdue bills, owner view, PIN lock and activity log.'},{v:'1.18.0',d:APP_DATE,n:'Multi-item invoice with HSN and printing, quotations and purchase orders, GST return sheet, supplier bill-wise settlement, exchange difference, payroll with PF/ESI/TDS, auto-post from bank statement.'},{v:'1.17.0',d:APP_DATE,n:'Settle specific customer bills against receipts, and Close the year to carry balances, stock and profit into the next year.'},{v:'1.16.1',d:APP_DATE,n:'Help: answers added for units, payment mode, import and export, loan EMI, health check and more.'},{v:'1.16.0',d:APP_DATE,n:'Post a loan EMI in one tap: interest and principal are split from the loan balance and rate, with a repayment schedule.'},{v:'1.15.0',d:APP_DATE,n:'Units with conversion (box, dozen, part units), payment mode and reference on receipts and payments, import and export entries with currency, customs and LUT, and registers for both.'},{v:'1.14.0',d:APP_DATE,n:'Dashboard now has a What should I do next? box: books problems, setup steps, stock statement due, overdue debtors and suppliers, drawing power, backup and storage.'},{v:'1.13.0',d:APP_DATE,n:'Health check of books: a red bar appears the moment debit and credit differ, with one-tap fixes. Checks duplicates, missing ledgers and stock records.'},{v:'1.12.0',d:APP_DATE,n:'Bank-wise statement formats, monthly statement history with alerts, send Bank Pack by email or WhatsApp, loan documents checklist.'},{v:'1.11.0',d:APP_DATE,n:'Stock & book-debt statement in the bank format, sent to the bank by email, WhatsApp or the phone share menu with the Excel file.'},{v:'1.10.0',d:APP_DATE,n:'Send-reminders queue, budget vs actual, multiple businesses, bill photos, backup sharing.'},{v:'1.9.0',d:APP_DATE,n:'Cash-flow forecast, invoice with UPI QR and WhatsApp share, health score, loan-readiness report, voice or typed entry.'},{v:'1.8.3',d:APP_DATE,n:'Pop-up window announces a new version with Update now and Later buttons.'},{v:'1.8.2',d:APP_DATE,n:'Left sidebar with full section names (slide-out menu on phones) and a Help & Guide screen.'},{v:'1.8.1',d:APP_DATE,n:'Production entries can carry an optional work order or batch number.'},{v:'1.8.0',d:APP_DATE,n:'Every main input now has a speaker button: it shows what to write and reads it aloud in English, Hindi or Punjabi.'},{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
+ changelog:[{v:'1.31.0',d:APP_DATE,n:'Compliance calendar now works in Hindi and Punjabi (please have a native speaker check the wording) and uses your books. The button "Fill my answers from my books" sets GST, TDS, provident fund, ESI and tax audit answers from your data. Each due date shows figures from your books: GST sales, output tax, input credit and net payable, PF, ESI and salary TDS from posted payroll, TDS to deposit, and the estimated advance tax. Tick your micro and small suppliers to see dues beyond 45 (or 15) days for Section 43B(h) and MSME-1. A new section, Figures from your books, can be downloaded as a CSV file.'},{v:'1.30.0',d:APP_DATE,n:'New page: Compliance calendar. It shows the GST, TDS, income-tax, provident fund, ESI, MSME, company and bank dates that apply to your business, tells you what is overdue or due soon, and lets you tick Done. You can add your own licence and renewal dates. A card on the Dashboard shows what is due. Hindi and Punjabi names for this page are not ready yet.'},{v:'1.29.0',d:APP_DATE,n:'Menu names now say what each page shows, for example Accounts & opening balances, Final accounts: P&L, balance sheet, trial balance, Am I ready for a loan?. No page was removed or moved. Hindi and Punjabi names are new and should be read by a native speaker.'},{v:'1.28.0',d:APP_DATE,n:'New page Upload customer\'s Excel / CSV file: the customer fills one fixed Excel or CSV form (business details, opening balances, customers and suppliers, stock, fixed assets, and the year\'s sales, purchases, receipts and payments). Upload it: every row is checked, errors are listed, and the books are worked out. A safety copy is kept with Undo.'},{v:'1.27.1',d:APP_DATE,n:'Safety: a copy of your books is saved before sample data, Erase demo or Restore backup replaces them, with an Undo button. Stronger warnings if real entries exist. Owner\'s funds sample: Keep my entries button and a warning before removal.'},{v:'1.27.0',d:APP_DATE,n:'Owner\'s funds test: list of unsecured loans with interest % (only interest-free count), optional written-undertaking tick, bank limit on how much counts, learning sample you can remove and restore. Help and Ask AI updated.'},{v:'1.26.0',d:APP_DATE,n:'Projections page: new Owner\'s funds test. Compares capital + reserves + profit with 25% (editable) of the term loan + working-capital limit applied. Red box and spoken warning if short. Step 2 adds only interest-free unsecured loans from promoters/relatives and, if still short, tells how much capital to add or the loan to reduce to. Warns on CMA download too.'},{v:'1.25.5',d:APP_DATE,n:'Every page now opens with a highlighted box saying what the page is for, in English, Hindi or Punjabi. Smart Tools, Financial Intelligence and Reports show a box for each sub-page.'},{v:'1.25.4',d:APP_DATE,n:'Loan readiness: ratio explanations now speak sentence by sentence and say when the phone has no voice for the language; the Current ratio, Outside liabilities and Debtor days tiles are tappable too. Projections now run up to 10 years. The Bank Pack page opens with a highlighted box explaining what a Bank Pack is and how to use it.'},{v:'1.25.3',d:APP_DATE,n:'Bank statement can now be chosen right inside the Auto-post card (Smart Tools), with a status line. Projections (1 to 5 years) has its own menu item, a shortcut on Loan readiness, and a note on which figures come from your past books and which are your estimates.'},{v:'1.25.2',d:APP_DATE,n:'Loan readiness: tap any ratio to read and hear why it is favourable or unfavourable, in English, Hindi or Punjabi. Hindi and Punjabi added for most of the remaining screens and guides.'},{v:'1.25.1',d:APP_DATE,n:'Loan readiness report now lists all parameters: every ratio with its benchmark, bank facility and drawing power, the 16 book-quality checks, and records and compliance items, with an overall score.'},{v:'1.25.0',d:APP_DATE,n:'New Actual vs target page: quarterly or half-yearly comparison of sales, purchases and money received with seasonal weights and an alert limit you set.'},{v:'1.24.4',d:APP_DATE,n:'The side menu no longer covers the bottom of the header. The Smart Tools Loan readiness shortcut now opens the main Loan readiness tab.'},{v:'1.24.3',d:APP_DATE,n:'Today\'s receipts on the home row now add up correctly. Quick entry and the voice bar use one parser (Hindi, Punjabi, lakh/crore, item and quantity). A bill photo captured in Smart Tools > Bills is attached to the voucher made from it. Multi-item bills can be entered in an alternate unit. A full browser store now shows a clear warning.'},{v:'1.24.2',d:APP_DATE,n:'Hindi and Punjabi for Financial Intelligence, GST position, Projections, Banker Analysis, Backup & Security and AI mentor. New: download a CMA data file (Forms II, III, IV, VI style) that loads into the Banker Suite, and a CMA Excel copy.'},{v:'1.24.1',d:APP_DATE,n:'Financial Intelligence pages added to the one-tap report pack. Projections download as Excel. Cash flow now shows sale proceeds of fixed assets under investing activities and removes the profit or loss on sale from operations. The MIS benchmark note now says the values are unsourced rules of thumb.'},{v:'1.24.0',d:APP_DATE,n:'GST position (credit and debit notes now included, reverse charge, blocked ITC, ITC reversal, credit carry-forward, books-versus-portal reconciliation). Financial projections for 1 to 5 years with base, optimistic and pessimistic cases and sensitivity. Banker Analysis view. Encrypted backup and restore, storage-full warning, AI key kept for the session only, Simple/Professional/Banking modes, AI mentor. Fixed: Big text button no longer hides screens.'},{v:'1.23.0',d:APP_DATE,n:'Financial Intelligence tab: accuracy checks, debtors ageing as on a date with due-date buckets, step-by-step drawing power with stock-creditor tagging, break-even on materials consumed, full ratio set with formula and source figures, three-view interpretation, adverse-ratio diagnosis and user-entered benchmarks. Corrections to ageing, drawing power, break-even and cash flow.'},{v:'1.22.0',d:APP_DATE,n:'One-tap complete audit and bank report pack (cover, contents, all statements, drawing power, GST summary) for print or one PDF.'},{v:'1.21.0',d:APP_DATE,n:'Automatic backup to your Google Drive, barcode scanning for stock and invoices, one-tap import of files shared from WhatsApp, and Help tips for every screen.'},{v:'1.20.0',d:APP_DATE,n:'Menu grouped under headings, plainer voucher names, backup file check, rates-checked card, and a full accuracy audit of every screen.'},{v:'1.19.0',d:APP_DATE,n:'Credit and debit notes, recurring entries, reorder alerts and godown transfers, TDS tracker, e-invoice JSON, interest on overdue bills, owner view, PIN lock and activity log.'},{v:'1.18.0',d:APP_DATE,n:'Multi-item invoice with HSN and printing, quotations and purchase orders, GST return sheet, supplier bill-wise settlement, exchange difference, payroll with PF/ESI/TDS, auto-post from bank statement.'},{v:'1.17.0',d:APP_DATE,n:'Settle specific customer bills against receipts, and Close the year to carry balances, stock and profit into the next year.'},{v:'1.16.1',d:APP_DATE,n:'Help: answers added for units, payment mode, import and export, loan EMI, health check and more.'},{v:'1.16.0',d:APP_DATE,n:'Post a loan EMI in one tap: interest and principal are split from the loan balance and rate, with a repayment schedule.'},{v:'1.15.0',d:APP_DATE,n:'Units with conversion (box, dozen, part units), payment mode and reference on receipts and payments, import and export entries with currency, customs and LUT, and registers for both.'},{v:'1.14.0',d:APP_DATE,n:'Dashboard now has a What should I do next? box: books problems, setup steps, stock statement due, overdue debtors and suppliers, drawing power, backup and storage.'},{v:'1.13.0',d:APP_DATE,n:'Health check of books: a red bar appears the moment debit and credit differ, with one-tap fixes. Checks duplicates, missing ledgers and stock records.'},{v:'1.12.0',d:APP_DATE,n:'Bank-wise statement formats, monthly statement history with alerts, send Bank Pack by email or WhatsApp, loan documents checklist.'},{v:'1.11.0',d:APP_DATE,n:'Stock & book-debt statement in the bank format, sent to the bank by email, WhatsApp or the phone share menu with the Excel file.'},{v:'1.10.0',d:APP_DATE,n:'Send-reminders queue, budget vs actual, multiple businesses, bill photos, backup sharing.'},{v:'1.9.0',d:APP_DATE,n:'Cash-flow forecast, invoice with UPI QR and WhatsApp share, health score, loan-readiness report, voice or typed entry.'},{v:'1.8.3',d:APP_DATE,n:'Pop-up window announces a new version with Update now and Later buttons.'},{v:'1.8.2',d:APP_DATE,n:'Left sidebar with full section names (slide-out menu on phones) and a Help & Guide screen.'},{v:'1.8.1',d:APP_DATE,n:'Production entries can carry an optional work order or batch number.'},{v:'1.8.0',d:APP_DATE,n:'Every main input now has a speaker button: it shows what to write and reads it aloud in English, Hindi or Punjabi.'},{v:'1.7.1',d:APP_DATE,n:'Sample Excel and CSV files can be downloaded from the import screens.'},{v:'1.7.0',d:APP_DATE,n:'Reminders by WhatsApp, SMS or email: add mobile and email for each party, or import contacts from Excel/CSV. Import a bank statement (Excel/CSV) to fill the bank reconciliation. Export all data to Excel/CSV.'},{v:'1.6.0',d:APP_DATE,n:'Opening-screen alerts: backup due, overdue EMI, debtors and creditors. Auto-prepared debtor reminders (WhatsApp/SMS, one tap each). Repeating reminders can be marked Paid. Help now has Ask AI (needs internet and your own key).'},{v:'1.4.2',d:APP_DATE,n:'Dashboard shows plain-language "things to fix" with a Go-to button for each.'},{v:'1.4.1',d:APP_DATE,n:'Home buttons for Sale, Purchase, Receipt and Payment, Simple mode, Big text, Undo and a Saved indicator.'},{v:'1.4.0',d:APP_DATE,n:'Smart Tools: Loan readiness check, Government scheme finder, and Loan explainer (EMI, interest, prepayment) in English, Hindi and Punjabi.'},{v:'1.3.0',d:APP_DATE,n:'Smart Tools: voice / typed quick entry in English, Hindi and Punjabi, bill photo capture, due-date reminders with customer WhatsApp follow-up, backup sharing to Google Drive, and installable offline app.'},{v:'1.2.1',d:APP_DATE,n:'Fixed-asset disposal (sale value, gain / loss voucher) in the MSME app; export-finance interest and DSCR sensitivity in the banker app.'},{v:'1.2.0',d:APP_DATE,n:'Features from the ERP workbook: cash-flow and funds-flow statements, GST / TDS hub, bank reconciliation, Companies Act + Income-tax depreciation schedule, FIFO / batch / stock ledger, MIS dashboard, P&L and balance-sheet schedules, branches / cost centres, maker-checker approval and Smart Query. All new statements travel in the Bank Pack.'},{v:'1.1.0',d:APP_DATE,n:'Hindi and Punjabi interface, help and lessons; Bank Pack version 2 with full annexures; statements + annexures print pack.'},{v:'1.0.0',d:'2026-12-09',n:'First release: books of account, stock, assets, GST, bank drawing-power statement, Bank Pack, built-in help, voice and sample data.'}],
  context:()=>{const b=books();return 'Cash & bank '+fmt(b.cash)+'; debtors '+fmt(b.debt)+'; creditors '+fmt(b.cred)+'; closing stock '+fmt(b.closeStock)+' (rupees).'},
  getTab:()=>tab,goTab:t=>{tab=t;render()},
  guide:{
+ cal:{title:'Compliance calendar: dates you must not miss',intro:'This page lists the dates on which a small business has to file returns or pay dues: GST, TDS, advance tax, income-tax return, provident fund, ESI, MSME rules, company filings and your own licences. Answer the questions once and only the dates that apply to you are shown.',
+  fields:[['Type of business','Decides company, LLP and partnership filings.','Proprietorship'],['GST','Monthly, quarterly (QRMP), composition, or not registered.','Regular, monthly'],['I deduct TDS','Adds the monthly TDS deposit, the quarterly TDS return and the TDS certificates.',''],['Advance tax','Normal, presumptive (one payment) or not needed.',''],['Tax audit','Adds the tax audit report date and moves the return date to 31 October.',''],['PF, ESI, professional tax','Add the monthly payment dates.',''],['Add my own date','For licences and renewals such as FSSAI, trade licence, pollution consent, fire NOC and insurance.','FSSAI renewal, every year']],
+  tips:['Red means overdue in the last 60 days, amber means due within 7 days.','Tick Done after you file or pay. Undo brings the item back.','Dates are the usual statutory dates. Governments sometimes extend them and states differ, so confirm on the official portal or with your accountant.','Use Copy this list to send the next 30 days on WhatsApp.']},
  dash:{title:'Dashboard: today at a glance',intro:'This is the home screen. It shows the main figures from your books. <b>Demo data is loaded</b> so you can explore safely; erase it when you are ready to enter your own business.',
   fields:[['Cash & Bank','Total of all cash and bank ledgers.','₹ 11,15,000'],['Sundry Debtors','Money your customers still owe you.',''],['Sundry Creditors','Money you still owe your suppliers.',''],['Closing Stock','Value of stock as per the Stock tab.',''],['Sales','Total sales without GST.',''],['Net Profit (PAT)','Profit after depreciation, interest and tax. Shows red if it is a loss.',''],['Balance sheet check','Must say <b>Tallied</b>. If it shows a difference, fix opening balances or vouchers.',''],['Drawing power available','Money you can still draw from your cash credit. Needs the sanctioned limit set in Bank DP.',''],['Monthly chart','Green = sales, orange = purchases, month by month.','']],
   tips:['Owner view shows money in hand, what customers owe, what you owe and six months of sales, receipts and expenses.','Red warnings at the top tell you exactly what to fix first.','Take a backup (Setup tab) every week.']},
@@ -4577,6 +4997,8 @@ HELP_CFG.kb.push(
 (function(){const G=HELP_CFG.guide,A=(k,t)=>{if(G[k])G[k].tips=(G[k].tips||[]).concat(t)};
 A('pack',['Complete audit and bank report pack: one tap opens a single document with a cover page, contents and every report, ending with the bank drawing power statement and GST summary. Tap Print / Save as PDF.']);
 A('reports',['The Open complete pack button at the top makes one document of all reports for your auditor or banker. The Full pack (print) tab prints only the twelve statements.']);
+HELP_CFG.kb.push({t:'Compliance figures from my books, and Hindi or Punjabi',k:['compliance','figures','gst amount','pf amount','43b','msme-1','hindi','punjabi','fill from books'],a:'Open Compliance calendar and tap Fill my answers from my books. The app sets GST, TDS, PF, ESI and tax audit answers from your data. Each due date then shows figures from your books, for example GST net payable or PF posted in payroll. Tick your micro and small suppliers to see dues beyond the time limit. Change the language from the language box: the page appears in Hindi or Punjabi. The Hindi and Punjabi wording needs a native speaker to check it. Always confirm amounts with your accountant before you file.'});
+HELP_CFG.kb.push({t:'Compliance dates: GST, TDS, advance tax, PF, MSME-1, licences',k:['compliance','due date','calendar','gstr','tds return','advance tax','itr','pf','esi','msme-1','43b','udyam','licence','renewal','fssai','overdue','deadline','what is due'],a:'Open <b>Compliance calendar</b> in the menu. Answer the questions once and it lists only the dates that apply to you: GST returns, TDS deposit and returns, advance tax, income-tax return, provident fund and ESI, the 45-day payment rule for micro and small suppliers (Section 43B(h)), MSME-1 for companies, and your own licence renewals. Overdue items are red and items due within 7 days are amber. Tick <b>Done</b> after you file. Dates are the usual statutory ones: confirm on the official portal, because governments extend them and states differ.'});
 HELP_CFG.kb.push({t:'One PDF of all reports for the auditor or bank',k:['pdf','full pack','all reports','audit pack','print all','bank report pack','one pdf'],a:'Reports or Bank Pack → <b>Open complete pack</b>, then Print / Save as PDF. It has a cover and contents, all twelve statements, the drawing power statement and the GST summary.'});
 })();
 

@@ -1,6 +1,8 @@
 # MSME Books & Bank Pack
 
-**v1.29.0** - Menu names now say what each page shows, for example Accounts & opening balances, Final accounts: P&L, balance sheet, trial balance, Am I ready for a loan?. No page was removed or moved. Hindi and Punjabi names are new and should be read by a native speaker.
+**v1.31.0** - Compliance calendar now in Hindi and Punjabi, and prepared from your books (GST, PF, ESI, TDS, advance tax, 43B(h) supplier dues). New button: Fill my answers from my books. New section: Figures from your books, with CSV download. Hindi and Punjabi wording needs a native speaker to check.
+
+**v1.30.0** - New page: Compliance calendar. It shows the GST, TDS, advance tax, income-tax return, provident fund, ESI, MSME (43B(h), MSME-1), company and bank dates that apply to your business, marks what is overdue or due soon, and lets you tick Done. You can add your own licence and renewal dates. The Dashboard shows a summary card.
 
 **v1.25.0** - Actual vs target page (quarterly or half-yearly, seasonal weights, alerts).
 
