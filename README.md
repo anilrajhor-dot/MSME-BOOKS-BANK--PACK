@@ -1,5 +1,7 @@
 # MSME Books & Bank Pack
 
+**v1.33.0** - Help now asks Do you want to do this now? after an answer. Tap Yes and the app opens that page with its step-by-step guide.
+
 **v1.32.1** - Help updated for Compliance calendar and Return files.
 
 **v1.32.0** - New page: Return files (GSTR-1 JSON, EPFO ECR file, ESIC sheet, phone-calendar reminder file) and a due-today highlight. The GST portal has no official JSON layout, so check every file on the portal before you file. Hindi and Punjabi wording needs a native speaker to check.
