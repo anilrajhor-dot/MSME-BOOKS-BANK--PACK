@@ -1,5 +1,6 @@
 # MSME Books & Bank Pack
 
+**v1.34.1** - Beginner journey fix: Start now opens the first working page at once instead of staying on the Dashboard.
 **v1.34.0** - New Beginner journey in the menu: 20 steps in the right order, spoken in English, Hindi or Punjabi, opening the right page for each step.
 **v1.33.0** - Help now asks Do you want to do this now? after an answer. Tap Yes and the app opens that page with its step-by-step guide.
 
