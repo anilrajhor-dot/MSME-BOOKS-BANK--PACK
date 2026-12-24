@@ -1,1 +1,1 @@
-{"version": "1.34.1", "date": "2026-12-24", "notes": "Beginner journey fix: Start now opens the first working page at once instead of staying on the Dashboard."}
+{"version": "1.34.2", "date": "2026-12-24", "notes": "Beginner journey: slim guide bar so the page stays visible while it speaks, and the page scrolls to the part for each step."}
